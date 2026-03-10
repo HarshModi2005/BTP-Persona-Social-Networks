@@ -1,0 +1,48 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+venv/
+venv_embeddings/
+ENV/
+env/
+
+# Datasets & large files
+datasets/
+PushshiftDumps/
+*.zip
+*.csv
+*.json
+*.npy
+*.pt
+*.bin
+*.model
+*.pd
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs and databases
+*.log
+*.sqlite
+*.db
+
+# Huggingface/Sentence transformers download cache
+all-MiniLM-L6-v2/
+
+# IDEs
+.idea/
+.vscode/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/

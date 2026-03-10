@@ -1,0 +1,722 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath, amssymb, amsfonts, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{mathtools}
+\geometry{margin=1in}
+
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\Tr}{Tr}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\vect}[1]{\mathbf{#1}}
+
+\title{Semantic Network Epidemic Model (S-NEM):\\
+A Content-Aware Framework for Information Diffusion\\[6pt]
+\large with Influence-Weighted Transmission and Persona Embeddings}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ============================================================
+\section*{Nomenclature}
+\label{sec:nomenclature}
+
+\subsection*{Sets, Indices, and Topology}
+\begin{description}[leftmargin=3cm, style=multiline, font=\bfseries]
+    \item[$G=(V,E)$] Directed social graph with user set $V$ and edge set $E$.
+    \item[$N$] Total number of users ($|V|$).
+    \item[$A$] Adjacency matrix; $A_{ij}=1$ if user $j$ can influence user $i$.
+    \item[$\mathcal{N}(i)$] Neighbourhood of user $i$ (incoming connections).
+    \item[$\ell_j$] \textbf{Influence Score}. Relative broadcasting power/centrality of user $j$.
+\end{description}
+
+\subsection*{Embeddings and Semantics}
+\begin{description}[leftmargin=3cm, style=multiline, font=\bfseries]
+    \item[$\vect{u}_i$] \textbf{Persona Embedding}. Unit vector $\in \mathbb{S}^{d-1}$ representing user $i$'s interests.
+    \item[$\vect{m}$] \textbf{Content Embedding}. Unit vector $\in \mathbb{S}^{d-1}$ representing the message.
+    \item[$\psi_i$] \textbf{Topic Resonance}. Probability that user $i$ resonates with content $\vect{m}$.
+    \item[$\phi_{ij}$] \textbf{Homophily Factor}. Transmission multiplier based on similarity of $u_i, u_j$.
+    \item[$d$] Dimension of the embedding space (e.g., 384).
+\end{description}
+
+\subsection*{Model Parameters}
+\begin{description}[leftmargin=3cm, style=multiline, font=\bfseries]
+    \item[$\beta_0$] \textbf{Base Transmission Rate}. Baseline probability of infection per contact.
+    \item[$\beta_{ij}$] \textbf{Effective Transmission Rate}. Link-specific rate from $j$ to $i$.
+    \item[$\alpha$] Sensitivity of topic resonance to semantic alignment (steepness).
+    \item[$\theta$] Activation threshold for topic resonance.
+    \item[$\lambda$] Homophily coupling constant.
+    \item[$\gamma_i$] \textbf{Recovery Rate}. Content-dependent rate at which user $i$ loses interest.
+    \item[$\kappa$] Engagement retention factor (impact of alignment on $\gamma_i$).
+    \item[$\eta_B$] Booster amplification factor (infectiousness multiplier for Boosters).
+\end{description}
+
+\subsection*{Compartments (States)}
+\begin{description}[leftmargin=3cm, style=multiline, font=\bfseries]
+    \item[$S$] Susceptible (never exposed).
+    \item[$E$] Exposed (content in feed).
+    \item[$V$] Viewer (passive consumption).
+    \item[$P$] Passive Engager (likes/reacts).
+    \item[$I$] Active Sharer (posts/shares).
+    \item[$B$] Booster (high-impact amplification).
+    \item[$R$] Recovered (immune/bored).
+\end{description}
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+
+We introduce the \textbf{Semantic Network Epidemic Model (S-NEM)}, a framework for modelling the spread of information (memes, narratives, trends) on social networks. Classical epidemic models---Independent Cascade (IC), Linear Threshold (LT), SIR/SIS---assume a \emph{homogeneous} transmission probability that depends only on network topology. In reality, information adoption depends critically on:
+\begin{enumerate}[nosep]
+    \item the \emph{semantic alignment} between content and a user's interests,
+    \item the \emph{homophily} between the sender and the receiver, and
+    \item the \emph{broadcasting power} (influence) of the sender.
+\end{enumerate}
+
+S-NEM incorporates all three factors into a mathematically rigorous compartmental model with seven engagement states, heterogeneous transmission rates, and content-dependent recovery dynamics.
+
+% ============================================================
+\section{Notation and Preliminaries}
+% ============================================================
+
+We fix notation used throughout the paper.
+
+\begin{definition}[Social Network]
+Let $G = (V, E)$ be a directed graph with $N = |V|$ users.
+The adjacency matrix $A \in \{0,1\}^{N \times N}$ is defined by
+\[
+    A_{ij} =
+    \begin{cases}
+        1 & \text{if } (j,i) \in E \ (\text{user } j \text{ can influence user } i), \\
+        0 & \text{otherwise}.
+    \end{cases}
+\]
+\end{definition}
+
+\begin{definition}[Embedding Space]
+Let $d \in \mathbb{N}$ denote the embedding dimension (in our experiments $d = 384$, corresponding to the output of the \texttt{all-MiniLM-L6-v2} sentence transformer). All embedding vectors are $\ell_2$-normalised and lie on the unit sphere $\mathbb{S}^{d-1} \subset \R^d$.
+\end{definition}
+
+\begin{definition}[User Persona Embedding]
+Each user $i \in V$ is associated with a \emph{persona embedding}
+\[
+    \vect{u}_i \in \mathbb{S}^{d-1},
+\]
+constructed from the user's historical comments (see Section~\ref{sec:persona}).
+\end{definition}
+
+\begin{definition}[Content (Meme) Embedding]
+Each piece of content (post, meme, narrative) is encoded as
+\[
+    \vect{m} \in \mathbb{S}^{d-1},
+\]
+using the same sentence transformer.
+\end{definition}
+
+\begin{definition}[Cosine Similarity]
+For two unit vectors $\vect{a}, \vect{b} \in \mathbb{S}^{d-1}$, the cosine similarity reduces to the inner product:
+\[
+    \cos(\vect{a}, \vect{b}) \coloneqq \langle \vect{a}, \vect{b} \rangle = \vect{a}^\top \vect{b} \in [-1, 1].
+\]
+\end{definition}
+
+\begin{definition}[Logistic (Sigmoid) Function]
+\[
+    \sigma(x) \coloneqq \frac{1}{1 + e^{-x}}, \qquad x \in \R.
+\]
+\end{definition}
+
+% ============================================================
+\section{Persona v2 Weighted Embeddings}
+\label{sec:persona}
+% ============================================================
+
+User persona vectors are constructed by a \emph{weighted mean-pooling} of the user's individual comment embeddings, followed by $\ell_2$-normalisation.
+
+\subsection{Comment Embedding}
+
+Let user $i$ have authored $K_i$ comments.
+For the $k$-th comment, the sentence transformer produces a unit vector
+\[
+    \vect{c}_{ik} \in \mathbb{S}^{d-1}, \qquad k = 1, \dots, K_i.
+\]
+
+\subsection{Weighting Scheme}
+
+Each comment $k$ of user $i$ receives a composite weight $W_{ik}$ that captures four distinct behavioural signals:
+
+\begin{equation}
+\label{eq:weight}
+    W_{ik} = w_{ik}^{(\mathrm{cons})} \cdot w_{ik}^{(\mathrm{emo})} \cdot w_{ik}^{(\mathrm{time})} \cdot w_{ik}^{(\mathrm{eng})}.
+\end{equation}
+
+\noindent Each factor is defined as follows.
+
+\paragraph{(i) Semantic Consistency.}
+Let $\bar{\vect{u}}_i^{(0)}$ denote a baseline (unweighted mean) embedding for user $i$. The consistency weight measures how on-topic comment $k$ is relative to the user's overall persona:
+\begin{equation}
+\label{eq:w_cons}
+    w_{ik}^{(\mathrm{cons})} =
+    \bigl[\max\!\bigl(0,\; \cos(\vect{c}_{ik},\, \bar{\vect{u}}_i^{(0)})\bigr)\bigr]^{\alpha_p},
+\end{equation}
+where $\alpha_p > 0$ is a steepness parameter. Higher $\alpha_p$ more aggressively down-weights off-topic comments. In our experiments $\alpha_p = 3.0$.
+
+\paragraph{(ii) Emotional Salience.}
+Let $\mathrm{polarity}(k) \in [-1, 1]$ denote the VADER compound sentiment score of comment $k$. The emotional salience weight up-weights comments with strong sentiment:
+\begin{equation}
+\label{eq:w_emo}
+    w_{ik}^{(\mathrm{emo})} = 1 + \beta_p\, \lvert \mathrm{polarity}(k) \rvert,
+\end{equation}
+where $\beta_p \geq 0$ controls the sensitivity. In our experiments $\beta_p = 0.5$.
+
+\paragraph{(iii) Temporal Recency.}
+Let $t_k$ denote the timestamp (Unix epoch) of comment $k$, and let $t_{\max}$ be the most recent timestamp in the dataset. The recency weight imposes exponential decay on older comments:
+\begin{equation}
+\label{eq:w_time}
+    w_{ik}^{(\mathrm{time})} = \exp\!\bigl(-\delta_p\,(t_{\max} - t_k)\bigr),
+\end{equation}
+where $\delta_p > 0$ is the decay rate (seconds$^{-1}$). In our experiments $\delta_p = 10^{-7}$.
+
+\paragraph{(iv) Community Engagement.}
+Let $s_k \in \mathbb{Z}$ denote the Reddit score (upvotes minus downvotes) of comment $k$. The engagement weight up-weights comments that received community endorsement:
+\begin{equation}
+\label{eq:w_eng}
+    w_{ik}^{(\mathrm{eng})} = 1 + \log\!\bigl(1 + \max(0, s_k)\bigr).
+\end{equation}
+
+\subsection{Aggregation and Normalisation}
+
+The weighted persona embedding for user $i$ is:
+\begin{equation}
+\label{eq:persona}
+    \hat{\vect{u}}_i =
+    \frac{\displaystyle\sum_{k=1}^{K_i} W_{ik}\, \vect{c}_{ik}}
+         {\displaystyle\sum_{k=1}^{K_i} W_{ik}},
+    \qquad
+    \vect{u}_i = \frac{\hat{\vect{u}}_i}{\lVert \hat{\vect{u}}_i \rVert_2}.
+\end{equation}
+
+\begin{remark}
+The final $\ell_2$-normalisation ensures $\vect{u}_i \in \mathbb{S}^{d-1}$, so that all subsequent cosine similarities reduce to inner products.
+\end{remark}
+
+% ============================================================
+\section{The 7-State Compartmental Model}
+\label{sec:states}
+% ============================================================
+
+Each user $i \in V$ occupies one of seven states at time $t$. We write $X_i(t) \in \{S, E, V, P, I, B, R\}$ for the state of user $i$, and for the mean-field fractions:
+\[
+    S_i(t) + E_i(t) + V_i(t) + P_i(t) + I_i(t) + B_i(t) + R_i(t) = 1,
+    \qquad \forall\, i \in V,\; t \geq 0.
+\]
+
+\begin{center}
+\begin{tabular}{@{}cll@{}}
+\toprule
+\textbf{Symbol} & \textbf{State} & \textbf{Interpretation} \\
+\midrule
+$S$ & Susceptible  & Not yet exposed to the content \\
+$E$ & Exposed      & Content has reached the user's feed \\
+$V$ & Viewer       & Passive consumption (watched / read) \\
+$P$ & Passive Engager & Low-effort interaction (like, brief comment) \\
+$I$ & Active Sharer & Generates new content, reshares \\
+$B$ & Booster      & Influencer-level amplification \\
+$R$ & Recovered    & Disengaged / immune to further spread \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The state-transition diagram is:
+\[
+    S
+    \xrightarrow{\;\Lambda_i\;}
+    E
+    \begin{cases}
+        \xrightarrow{\;\epsilon\;} V
+            \begin{cases}
+                \xrightarrow{\;\eta\;} I \\
+                \xrightarrow{\;\nu\;} P
+            \end{cases} \\[4pt]
+        \xrightarrow{\;\rho\;} P
+            \begin{cases}
+                \xrightarrow{\;\zeta\;} I \\
+                \xrightarrow{\;\tau\;} R
+            \end{cases} \\[4pt]
+        \xrightarrow{\;\mu\;} B
+    \end{cases}
+    \qquad
+    I \xrightarrow{\;\gamma_i\;} R, \quad
+    I \xrightarrow{\;\beta_{\mathrm{boost}}\;} B, \quad
+    B \xrightarrow{\;\gamma^B\;} R.
+\]
+
+\begin{table}[h]
+\centering
+\caption{Transition Rate Definitions}
+\label{tab:transitions}
+\begin{tabular}{@{}cll@{}}
+\toprule
+\textbf{Rate} & \textbf{Transition} & \textbf{Meaning} \\
+\midrule
+$\epsilon$ & $E \to V$ & Exposure to viewing rate (click-through). \\
+$\rho$ & $E \to P$ & Exposure to passive engagement (immediate like). \\
+$\mu$ & $E \to B$ & Direct boost activation (viral hit). \\
+$\eta$ & $V \to I$ & Viewer to active sharer conversion. \\
+$\nu$ & $V \to P$ & Viewer to passive engager conversion. \\
+$\zeta$ & $P \to I$ & Passive to active promotion. \\
+$\tau$ & $P \to R$ & Passive drop-off (boredom). \\
+$\beta_{\mathrm{boost}}$ & $I \to B$ & Active sharer to booster (momentum gain). \\
+$\gamma^B$ & $B \to R$ & Booster recovery. \\
+$\gamma_i$ & $I \to R$ & Active sharer recovery (content-dependent). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Semantic Transmission with Influence}
+\label{sec:transmission}
+% ============================================================
+
+\subsection{Influence Score}
+
+\begin{definition}[Influence Score]
+Each user $j \in V$ is assigned a non-negative influence score $\ell_j \geq 0$, reflecting the user's relative broadcasting power (follower count, centrality, average engagement). The scores are normalised so that
+\[
+    \E[\ell] = \frac{1}{N} \sum_{j=1}^{N} \ell_j = 1.
+\]
+When influence data is unavailable, we use degree centrality:
+\[
+    \ell_j = \frac{\deg_{\text{out}}(j)}{\max_{v \in V} \deg_{\text{out}}(v)}.
+\]
+\end{definition}
+
+\subsection{Topic Resonance}
+
+\begin{definition}[Topic Resonance]
+The topic resonance of user $i$ with respect to content $\vect{m}$ is:
+\begin{equation}
+\label{eq:psi}
+    \psi_i
+    \coloneqq
+    \psi(\vect{u}_i, \vect{m})
+    =
+    \sigma\!\bigl(\alpha\, \cos(\vect{u}_i, \vect{m}) - \theta\bigr)
+    =
+    \frac{1}{1 + \exp\!\bigl(-\alpha\,(\vect{u}_i^\top \vect{m} - \theta)\bigr)},
+\end{equation}
+where:
+\begin{itemize}[nosep]
+    \item $\alpha > 0$ is the \emph{sensitivity} parameter controlling the steepness of the sigmoid (in our experiments $\alpha = 5.0$),
+    \item $\theta \in \R$ is the \emph{activation threshold}: users with $\cos(\vect{u}_i, \vect{m}) < \theta$ have resonance suppressed below $0.5$ (in our experiments $\theta = 0.2$).
+\end{itemize}
+\end{definition}
+
+\begin{remark}
+The notation $\alpha$ for topic resonance sensitivity is distinct from $\alpha_p$ used in the Persona v2 consistency weight (eq.~\ref{eq:w_cons}).
+\end{remark}
+
+\subsection{Homophily Factor}
+
+\begin{definition}[Homophily Factor]
+The homophily factor between users $i$ and $j$ is:
+\begin{equation}
+\label{eq:phi}
+    \phi_{ij}
+    \coloneqq
+    \phi(\vect{u}_i, \vect{u}_j)
+    =
+    1 + \lambda \max\!\bigl(0,\; \cos(\vect{u}_i, \vect{u}_j)\bigr),
+\end{equation}
+where $\lambda \geq 0$ is the \emph{homophily coupling constant} (in our experiments $\lambda = 0.5$). Note that $\phi_{ij} \in [1, 1+\lambda]$; the $\max(0, \cdot)$ ensures that dissimilar users do not \emph{reduce} the baseline.
+\end{definition}
+
+\subsection{Transmission Rate}
+
+\begin{definition}[Pairwise Transmission Rate]
+The influence-weighted semantic transmission rate from user $j$ (infectious) to user $i$ (susceptible) is:
+\begin{equation}
+\label{eq:beta}
+\boxed{
+    \beta_{ij}
+    =
+    \ell_j \cdot \beta_0 \cdot \psi_j \cdot \phi_{ij}
+}
+\end{equation}
+where:
+\begin{itemize}[nosep]
+    \item $\ell_j \geq 0$: influence score of the sender $j$ (Definition~5),
+    \item $\beta_0 > 0$: base transmission rate (in our experiments $\beta_0 = 0.005$),
+    \item $\psi_j$: topic resonance of the sender $j$ with the content (eq.~\ref{eq:psi}),
+    \item $\phi_{ij}$: homophily factor between users $i$ and $j$ (eq.~\ref{eq:phi}).
+\end{itemize}
+\end{definition}
+
+\begin{remark}
+In the implementation the transmission matrix $\widetilde{B} \in \R^{N \times N}$ is stored as a sparse matrix with entry $\widetilde{B}_{ij} = A_{ij}\, \beta_{ij}$, i.e.\ non-zero only along edges of $G$.
+\end{remark}
+
+% ============================================================
+\section{Semantic Recovery}
+\label{sec:recovery}
+% ============================================================
+
+Users disengage faster when the content is misaligned with their interests.
+
+\begin{definition}[Content-Dependent Recovery Rate]
+The recovery rate for user $i$ (from state $I$ to state $R$) is:
+\begin{equation}
+\label{eq:gamma}
+\boxed{
+    \gamma_i =
+    \gamma_0 \bigl(1 - \kappa\, \cos(\vect{u}_i, \vect{m})\bigr)
+}
+\end{equation}
+subject to $\gamma_i \geq \gamma_{\min} > 0$, where:
+\begin{itemize}[nosep]
+    \item $\gamma_0 > 0$: base recovery rate (in our experiments $\gamma_0 = 0.1$),
+    \item $\kappa \in [0, 1]$: \emph{engagement retention} parameter; higher $\kappa$ means aligned content prolongs engagement (in our experiments $\kappa = 0.5$),
+    \item $\gamma_{\min} = 0.01$: minimum recovery rate preventing permanent lock-in.
+\end{itemize}
+\end{definition}
+
+\begin{remark}
+When $\cos(\vect{u}_i, \vect{m}) = 1$ (perfect alignment), the recovery rate drops to $\gamma_0(1 - \kappa)$, i.e.\ the user stays engaged longer.
+When $\cos(\vect{u}_i, \vect{m}) = -1$ (maximum misalignment), $\gamma_i = \gamma_0(1+\kappa)$, ensuring rapid disengagement.
+\end{remark}
+
+% ============================================================
+\section{Mean-Field ODE System}
+\label{sec:ode}
+% ============================================================
+
+\subsection{Force of Exposure}
+
+\begin{definition}[Force of Exposure]
+The total exposure pressure on susceptible user $i$ at time $t$ is:
+\begin{equation}
+\label{eq:lambda}
+    \Lambda_i(t)
+    =
+    \sum_{j=1}^{N}
+    A_{ij}\, \beta_{ij}
+    \bigl(I_j(t) + \eta_B\, B_j(t)\bigr),
+\end{equation}
+where $\eta_B \geq 1$ is the \emph{booster amplification factor} capturing the multiplied reach of influencer-class users (in our experiments $\eta_B = 2.0$).
+\end{definition}
+
+In matrix form, $\vect{\Lambda}(t) = \widetilde{B}\,(\vect{I}(t) + \eta_B\, \vect{B}(t))$.
+
+\subsection{Full System of Differential Equations}
+
+The $7N$-dimensional ODE system, with one copy of the following per user $i \in V$, is:
+
+\begin{align}
+    \frac{dS_i}{dt} &= -S_i\, \Lambda_i, \label{eq:dS} \\[4pt]
+    \frac{dE_i}{dt} &= S_i\, \Lambda_i - (\epsilon + \rho + \mu)\, E_i, \label{eq:dE} \\[4pt]
+    \frac{dV_i}{dt} &= \epsilon\, E_i - (\eta + \nu)\, V_i, \label{eq:dV} \\[4pt]
+    \frac{dP_i}{dt} &= \rho\, E_i + \nu\, V_i - (\zeta + \tau)\, P_i, \label{eq:dP} \\[4pt]
+    \frac{dI_i}{dt} &= \eta\, V_i + \zeta\, P_i - \gamma_i\, I_i, \label{eq:dI} \\[4pt]
+    \frac{dB_i}{dt} &= \mu\, E_i + \beta_{\mathrm{boost}}\, I_i - \gamma^B\, B_i, \label{eq:dB} \\[4pt]
+    \frac{dR_i}{dt} &= \gamma_i\, I_i + \gamma^B\, B_i + \tau\, P_i. \label{eq:dR}
+\end{align}
+
+\subsection{Parameter Table}
+
+All transition-rate parameters are summarised below, together with their default values used in our experiments:
+
+\begin{center}
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{Symbol} & \textbf{Transition} & \textbf{Description} & \textbf{Default} \\
+\midrule
+$\beta_0$            & ---          & Base transmission rate           & $0.005$  \\
+$\alpha$             & ---          & Topic resonance sensitivity      & $5.0$    \\
+$\theta$             & ---          & Topic resonance threshold        & $0.2$    \\
+$\lambda$            & ---          & Homophily coupling constant      & $0.5$    \\
+$\gamma_0$           & ---          & Base recovery rate               & $0.1$    \\
+$\kappa$             & ---          & Engagement retention             & $0.5$    \\
+$\eta_B$             & ---          & Booster amplification factor     & $2.0$    \\
+\midrule
+$\epsilon$           & $E \to V$    & Exposure to viewing rate         & $0.3$    \\
+$\rho$               & $E \to P$    & Exposure to passive engagement   & $0.2$    \\
+$\mu$                & $E \to B$    & Direct boost activation          & $0.05$   \\
+$\eta$               & $V \to I$    & Viewer to active sharer          & $0.4$    \\
+$\nu$                & $V \to P$    & Viewer to passive engager        & $0.3$    \\
+$\zeta$              & $P \to I$    & Passive to active promotion      & $0.5$    \\
+$\tau$               & $P \to R$    & Passive drop-off                 & $0.1$    \\
+$\beta_{\mathrm{boost}}$ & $I \to B$ & Active sharer to booster         & $0.1$    \\
+$\gamma^B$           & $B \to R$    & Booster recovery rate            & $0.15$   \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Conservation Law}
+
+\begin{proposition}[Conservation]
+For each user $i$, summing equations~\eqref{eq:dS}--\eqref{eq:dR} yields
+\[
+    \frac{d}{dt}\bigl(S_i + E_i + V_i + P_i + I_i + B_i + R_i\bigr) = 0.
+\]
+Hence $S_i(t) + E_i(t) + V_i(t) + P_i(t) + I_i(t) + B_i(t) + R_i(t) = 1$ for all $t \geq 0$, provided the initial condition sums to $1$.
+\end{proposition}
+
+\begin{proof}
+Direct verification. Both $+S_i \Lambda_i$ (from $dE_i/dt$) and $-S_i \Lambda_i$ (from $dS_i/dt$) cancel. Every rate leaving a compartment appears with a positive sign in exactly one other compartment (e.g.\ $\epsilon E_i$ leaves $E$ and enters $V$; $\gamma_i I_i$ leaves $I$ and enters $R$). By exhaustive accounting, all terms cancel pairwise.
+\end{proof}
+
+% ============================================================
+\section{Stochastic (Monte Carlo) Formulation}
+\label{sec:mc}
+% ============================================================
+
+In addition to the deterministic ODEs, we implement an agent-based stochastic simulation for finite-population effects.
+
+\begin{definition}[Discrete-State Process]
+At each discrete time step $t = 0, 1, 2, \dots$, every user $i$ occupies a single state $X_i(t) \in \{0, 1, 2, 3, 4, 5, 6\}$ corresponding to $\{S, E, V, P, I, B, R\}$.
+\end{definition}
+
+\paragraph{Exposure step ($S \to E$).}
+For each infectious user $j$ (with $X_j(t) \in \{I, B\}$), and for each susceptible neighbour $i$ of $j$ (with $X_i(t) = S$), user $i$ becomes exposed independently with probability:
+\begin{equation}
+\label{eq:mc_exposure}
+    p_{ij}^{(\mathrm{expose})} = 1 - \exp\!\bigl(-\beta_{ij} \cdot b_j\bigr),
+\end{equation}
+where $b_j = \eta_B$ if $X_j = B$ and $b_j = 1$ if $X_j = I$.
+
+\paragraph{Internal transitions.}
+All other transitions ($E \to V$, $E \to P$, $E \to B$, $V \to I$, $V \to P$, $P \to I$, $P \to R$, $I \to R$, $I \to B$, $B \to R$) occur independently with their respective rate parameters, using a single uniform draw per user per step to select among competing transitions.
+
+\paragraph{Averaging.}
+The Monte Carlo procedure is repeated $M$ times (in our experiments $M = 10$). The reported trajectory is the element-wise mean across simulations.
+
+% ============================================================
+\section{Basic Reproduction Number}
+\label{sec:R0}
+% ============================================================
+
+\subsection{Next-Generation Matrix}
+
+The basic reproduction number $R_0$ characterises whether a single initial infection can trigger a macroscopic outbreak.
+
+\begin{definition}[Next-Generation Matrix]
+Let the infectious compartments be $\{I, B\}$. Using the van den Driessche--Watmough formulation~\cite{driessche2002}, define:
+\begin{itemize}[nosep]
+    \item $F$: the matrix of \emph{new infections} generated by each infectious individual,
+    \item $V$: the matrix of \emph{transfers} out of and into infectious compartments.
+\end{itemize}
+Then
+\begin{equation}
+\label{eq:R0}
+    R_0 = \rho(FV^{-1}),
+\end{equation}
+where $\rho(\cdot)$ denotes the spectral radius (largest eigenvalue in absolute value).
+\end{definition}
+
+\subsection{Practical Approximation}
+
+A computationally tractable approximation is obtained by absorbing the multi-step pathway $S \to E \to \{V, P\} \to I$ into an effective probability $p_{j \to I/B}$ that an exposed user eventually reaches an infectious state:
+
+\begin{equation}
+\label{eq:R0_approx}
+    R_0 \approx
+    \rho\!\left(
+    \Gamma_{\mathrm{eff}}^{-1}\,
+    \widetilde{B}
+    \right),
+\end{equation}
+where:
+\begin{itemize}[nosep]
+    \item $\widetilde{B}_{ij} = A_{ij}\, \ell_j\, \beta_0\, \psi_j\, \phi_{ij}\, p_{j \to I/B}$ is the \emph{effective} transmission matrix,
+    \item $\Gamma_{\mathrm{eff}} = \mathrm{diag}(\gamma_1, \dots, \gamma_N)$ is the diagonal recovery matrix.
+\end{itemize}
+
+% ============================================================
+\section{Epidemic Threshold}
+\label{sec:threshold}
+% ============================================================
+
+\begin{theorem}[Semantic Epidemic Threshold]
+On a network with heterogeneous degree distribution, the critical base transmission rate for onset of an epidemic is:
+\begin{equation}
+\label{eq:beta_c}
+    \beta_c^{(\mathrm{semantic})}
+    =
+    \frac{\beta_c^{(\mathrm{classical})}}
+    {\E\bigl[\psi(\vect{u}, \vect{m})\bigr]},
+\end{equation}
+where $\beta_c^{(\mathrm{classical})}$ is the classical epidemic threshold (which depends on the ratio $\langle k \rangle / \langle k^2 \rangle$ on scale-free networks~\cite{pastor2001}), and
+\[
+    \E[\psi(\vect{u}, \vect{m})]
+    = \frac{1}{N} \sum_{i=1}^{N} \psi_i
+\]
+is the population-averaged topic resonance.
+\end{theorem}
+
+\begin{remark}
+When $\E[\psi] \ll 1$ (the content is irrelevant to most users), the effective threshold $\beta_c^{(\mathrm{semantic})}$ becomes very large, preventing virality even on highly connected networks. This formalises the intuition that ``bad content cannot go viral on structure alone.''
+\end{remark}
+
+% ============================================================
+\section{Semantic Herd Immunity}
+\label{sec:herd}
+% ============================================================
+
+\begin{definition}[Semantic Herd Immunity Threshold]
+The critical fraction of the population that must be immune (or semantically disengaged) to prevent sustained transmission is:
+\begin{equation}
+\label{eq:herd}
+    p_c = 1 - \frac{1}{R_0}.
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Effective Immunity via Semantic Misalignment]
+Users with low topic resonance,
+\[
+    \cos(\vect{u}_i, \vect{m}) < \theta,
+\]
+have $\psi_i < 0.5$ (eq.~\ref{eq:psi}), resulting in suppressed transmission rates. These users act as \emph{effectively immune} even without explicit removal from the network.
+\end{proposition}
+
+% ============================================================
+\section{Complex Contagion Extension}
+\label{sec:complex}
+% ============================================================
+
+The base model treats contagion as \emph{simple}: a single exposure suffices. We also implement a \emph{complex contagion} variant where adoption requires social reinforcement.
+
+\begin{definition}[Adaptive Threshold Complex Contagion]
+In the complex contagion model, a susceptible user $i$ transitions to the Exposed state only if the fraction of infected neighbours exceeds a user-specific threshold:
+\begin{equation}
+\label{eq:complex}
+    \frac{\lvert \{j \in \mathcal{N}(i) : X_j \in \{I, B\}\} \rvert}{\lvert \mathcal{N}(i) \rvert}
+    \;\geq\;
+    T_i,
+\end{equation}
+where $\mathcal{N}(i) = \{j : A_{ij} = 1\}$ is the neighbourhood of $i$, and the threshold is:
+\begin{equation}
+\label{eq:threshold}
+    T_i = \max\!\bigl(T_{\min},\; T_0 - \eta_s\, \cos(\vect{u}_i, \vect{m})\bigr),
+\end{equation}
+with:
+\begin{itemize}[nosep]
+    \item $T_0 > 0$: base threshold (in our experiments $T_0 = 0.15$),
+    \item $\eta_s \geq 0$: semantic sensitivity (in our experiments $\eta_s = 0.1$),
+    \item $T_{\min} > 0$: minimum threshold preventing trivial adoption (in our experiments $T_{\min} = 0.01$).
+\end{itemize}
+\end{definition}
+
+\begin{remark}
+When $\cos(\vect{u}_i, \vect{m})$ is high (strong interest), the threshold $T_i$ decreases, meaning fewer social contacts are required for adoption. When the similarity is negative (opposing interests), $T_i > T_0$, requiring overwhelming social pressure.
+\end{remark}
+
+% ============================================================
+\section{Echo Chamber Detection}
+\label{sec:echo}
+% ============================================================
+
+As an application of the persona embeddings, we define two complementary measures of echo-chamber formation, one structural and one semantic.
+
+\subsection{Topological Echo Chambers}
+
+\begin{definition}[Topological Echo Chamber]
+User $i$ is in a \emph{topological echo chamber} if the local clustering coefficient
+\[
+    C_i = \frac{2\lvert\{(j,k) : j,k \in \mathcal{N}(i),\; (j,k) \in E\}\rvert}{\deg(i)\,(\deg(i)-1)}
+\]
+exceeds a threshold $C_i \geq \tau_C$ (in our experiments $\tau_C = 0.5$).
+\end{definition}
+
+\subsection{Semantic Echo Chambers}
+
+\begin{definition}[Neighbourhood Semantic Homogeneity]
+The semantic homogeneity of user $i$'s neighbourhood is:
+\begin{equation}
+\label{eq:homogeneity}
+    H_i =
+    \frac{2}{\lvert\mathcal{N}(i)\rvert\,(\lvert\mathcal{N}(i)\rvert - 1)}
+    \sum_{\substack{j, k \in \mathcal{N}(i) \\ j < k}}
+    \cos(\vect{u}_j, \vect{u}_k).
+\end{equation}
+User $i$ is in a \emph{semantic echo chamber} if $H_i \geq \tau_H$ (in our experiments $\tau_H = 0.7$).
+\end{definition}
+
+\begin{definition}[Neighbourhood Diversity Index]
+The diversity of user $i$'s neighbourhood is:
+\begin{equation}
+\label{eq:diversity}
+    D_i = \frac{1}{d} \sum_{p=1}^{d}
+    \mathrm{Var}\!\bigl(\{[\vect{u}_j]_p : j \in \mathcal{N}(i)\}\bigr),
+\end{equation}
+where $[\vect{u}_j]_p$ denotes the $p$-th component of $\vect{u}_j$.
+Low diversity ($D_i \leq \tau_D$) is an alternative indicator of echo-chamber membership.
+\end{definition}
+
+\begin{remark}[Key Insight]
+Topological and semantic echo chambers capture \emph{different phenomena}. A user may have a densely connected neighbourhood (high $C_i$) but interact with semantically diverse peers, or conversely, may have sparse connections but consume homogeneous content. The correlation between $C_i$ and $H_i$ is empirically weak, indicating that topology-only analysis systematically misses content-driven filter bubbles.
+\end{remark}
+
+% ============================================================
+\section{Extensions}
+\label{sec:extensions}
+% ============================================================
+
+The S-NEM framework admits several natural extensions:
+\begin{itemize}[nosep]
+    \item \textbf{Competing Narratives:} Multiple meme vectors $\vect{m}_1, \vect{m}_2, \dots$ with cross-immunity dynamics.
+    \item \textbf{Temporal Decay of Transmission:} Time-dependent $\beta_0(t) = \beta_0 e^{-\lambda_t t}$ modelling content ageing.
+    \item \textbf{Reinfection (SIS variant):} $R \to S$ transitions with memory decay, for recurring trends.
+    \item \textbf{Learned Influence Parameters:} Fitting $\ell_i$ from observed cascade data via maximum likelihood estimation.
+    \item \textbf{Cross-Community Diffusion:} Analysing how content from one semantic community (e.g.\ Marvel fans) permeates into a different community (e.g.\ DC fans) using inter-community transmission rates.
+\end{itemize}
+
+% ============================================================
+\section{Conclusion}
+% ============================================================
+
+S-NEM provides a mathematically grounded, interpretable framework for content-aware information diffusion. By unifying network structure (adjacency $A$), semantic alignment (resonance $\psi$, homophily $\phi$), individual influence ($\ell$), and content-dependent recovery ($\gamma_i$) into a single compartmental model, S-NEM captures phenomena invisible to classical topology-only approaches: namely, that the \emph{identity of the content} and the \emph{interests of the audience} jointly determine virality.
+
+% ============================================================
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+
+\bibitem{pastor2001}
+Pastor-Satorras, R., \& Vespignani, A. (2001).
+\emph{Epidemic spreading in scale-free networks}.
+Physical Review Letters, 86(14), 3200.
+
+\bibitem{newman2002}
+Newman, M. E. J. (2002).
+\emph{Spread of epidemic disease on networks}.
+Physical Review E, 66(1), 016128.
+
+\bibitem{kiss2017}
+Kiss, I. Z., Miller, J. C., \& Simon, P. L. (2017).
+\emph{Mathematics of epidemics on networks: From exact to approximate models}.
+Springer.
+
+\bibitem{driessche2002}
+van den Driessche, P., \& Watmough, J. (2002).
+\emph{Reproduction numbers and sub-threshold endemic equilibria for compartmental models of disease transmission}.
+Mathematical Biosciences, 180(1--2), 29--48.
+
+\bibitem{centola2007}
+Centola, D., \& Macy, M. (2007).
+\emph{Complex contagions and the weakness of long ties}.
+American Journal of Sociology, 113(3), 702--734.
+
+\end{thebibliography}
+
+\end{document}

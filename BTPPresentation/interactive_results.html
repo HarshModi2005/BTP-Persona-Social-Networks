@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S-NEM Predictive Results Comparison</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0D0D1A;
+            color: #ECEFF1;
+            font-family: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            user-select: none;
+        }
+
+        #header {
+            text-align: center;
+            padding: 20px;
+            font-size: 2vw;
+            font-weight: bold;
+            color: #FFD54F;
+            border-bottom: 2px solid #FFD54F;
+            margin-bottom: 20px;
+        }
+
+        #presentation-area {
+            flex-grow: 1;
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        svg {
+            width: 90%;
+            height: 90%;
+        }
+
+        .step-group {
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out, transform 0.5s ease-in-out;
+            transform: translateY(10px);
+        }
+
+        .visible {
+            opacity: 1 !important;
+            transform: translateY(0) !important;
+        }
+
+        .axis line,
+        .axis path {
+            stroke: #B0BEC5;
+            stroke-width: 2px;
+        }
+
+        .axis text {
+            fill: #ECEFF1;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .bar rect {
+            stroke-width: 2px;
+        }
+
+        .bar-label {
+            fill: #ECEFF1;
+            font-size: 14px;
+            font-weight: bold;
+            text-anchor: middle;
+        }
+
+        .legend text {
+            fill: #ECEFF1;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: #888;
+            font-size: 14px;
+        }
+
+        .info-box {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px 30px;
+            border-radius: 10px;
+            border: 1px solid #FFD54F;
+            font-size: 20px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.4s;
+            pointer-events: none;
+        }
+
+        /* Value popups */
+        .value-popup {
+            fill: #FFD54F;
+            font-size: 18px;
+            font-weight: bold;
+            text-anchor: middle;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .visible .value-popup {
+            opacity: 1;
+        }
+
+        .highlight-text {
+            fill: #4FC3F7;
+            font-size: 22px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="header">S-NEM Performance: Quantitative Predictive Benchmark</div>
+
+    <div id="presentation-area">
+        <svg viewBox="0 0 1000 600" id="canvas">
+            <defs>
+                <!-- Filter for glow effect -->
+                <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+
+            <!-- ================= Step 1: Axes & Setup ================= -->
+            <g class="step-group step-1">
+                <!-- X Axis -->
+                <line x1="100" y1="450" x2="900" y2="450" class="axis" />
+                <!-- Y Axis -->
+                <line x1="100" y1="450" x2="100" y2="100" class="axis" />
+                
+                <!-- Axis Labels -->
+                <text x="300" y="480" class="axis" text-anchor="middle">Mean Absolute Error (MAE)</text>
+                <text x="300" y="500" fill="#B0BEC5" font-size="12" text-anchor="middle">(Lower is Better)</text>
+
+                <text x="700" y="480" class="axis" text-anchor="middle">Root Mean Square Error (RMSE)</text>
+                <text x="700" y="500" fill="#B0BEC5" font-size="12" text-anchor="middle">(Lower is Better)</text>
+
+                <!-- Legend -->
+                <rect x="750" y="50" width="20" height="20" fill="#90A4AE" rx="3" />
+                <text x="780" y="66" class="legend">Classical Independent Cascade</text>
+                
+                <rect x="750" y="80" width="20" height="20" fill="#EF5350" rx="3" />
+                <text x="780" y="96" class="legend">S-NEM 3-State Baseline</text>
+                
+                <rect x="750" y="110" width="20" height="20" fill="#4FC3F7" filter="url(#glow)" rx="3" />
+                <text x="780" y="126" class="legend">S-NEM 7-State (Ours)</text>
+            </g>
+
+            <!-- ================= Step 2: Classical IC ================= -->
+            <g class="step-group step-2 bar">
+                <!-- MAE Bar (91) -> ~77px -->
+                <rect x="230" y="373" width="40" height="77" fill="#90A4AE" rx="4" />
+                <text x="250" y="360" class="value-popup">91.0</text>
+                
+                <!-- RMSE Bar (128) -> ~108px -->
+                <rect x="630" y="342" width="40" height="108" fill="#90A4AE" rx="4" />
+                <text x="650" y="329" class="value-popup">128.4</text>
+            </g>
+
+            <!-- ================= Step 3: S-NEM 3-State ================= -->
+            <g class="step-group step-3 bar">
+                <!-- MAE Bar (248) -> ~210px -->
+                <rect x="280" y="240" width="40" height="210" fill="#EF5350" rx="4" />
+                <text x="300" y="227" class="value-popup">248.1</text>
+                
+                <!-- RMSE Bar (351) -> ~298px -->
+                <rect x="680" y="152" width="40" height="298" fill="#EF5350" rx="4" />
+                <text x="700" y="139" class="value-popup">351.7</text>
+                
+                <!-- Analysis info for 3-state -->
+                <text x="500" y="180" fill="#EF5350" font-size="16" text-anchor="middle" font-style="italic">High error due to missing complex social states</text>
+            </g>
+
+            <!-- ================= Step 4: S-NEM 7-State ================= -->
+            <g class="step-group step-4 bar">
+                <!-- MAE Bar (20.5) -> ~17px -->
+                <rect x="330" y="433" width="40" height="17" fill="#4FC3F7" filter="url(#glow)" rx="4" />
+                <text x="350" y="420" class="value-popup" fill="#4FC3F7">20.5</text>
+                
+                <!-- RMSE Bar (24.6) -> ~20px -->
+                <rect x="730" y="430" width="40" height="20" fill="#4FC3F7" filter="url(#glow)" rx="4" />
+                <text x="750" y="417" class="value-popup" fill="#4FC3F7">24.6</text>
+            </g>
+
+            <!-- ================= Step 5: Highlight improvement ================= -->
+            <g class="step-group step-5">
+                <!-- Arrow pointing to the massive gap in MAE -->
+                <path d="M 250 340 Q 290 280 340 400" fill="none" stroke="#FFD54F" stroke-width="3" stroke-dasharray="5 5" marker-end="url(#arrowhead-gold)" />
+                <text x="210" y="300" class="highlight-text" fill="#FFD54F">-77% Error</text>
+                
+                <!-- Arrow pointing to the massive gap in RMSE -->
+                <path d="M 650 310 Q 690 250 740 400" fill="none" stroke="#FFD54F" stroke-width="3" stroke-dasharray="5 5" marker-end="url(#arrowhead-gold)" />
+                <text x="610" y="270" class="highlight-text" fill="#FFD54F">-81% Error</text>
+
+                <!-- Definitions for markers inside the Step 5 context to keep it self-contained if needed, or put them in defs above -->
+            </g>
+            <defs>
+                <marker id="arrowhead-gold" markerWidth="10" markerHeight="7" refX="8" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#FFD54F" />
+                </marker>
+            </defs>
+
+            <!-- ================= Step 6: F1 Score Callout ================= -->
+            <g class="step-group step-6">
+                <rect x="150" y="80" width="400" height="90" rx="10" fill="#12122A" stroke="#4FC3F7" stroke-width="2" />
+                <text x="350" y="115" fill="#ECEFF1" font-size="18" text-anchor="middle" font-weight="bold">F1-Score (Predictive Accuracy)</text>
+                
+                <text x="200" y="145" fill="#90A4AE" font-size="16" text-anchor="middle">Classical: 0.133</text>
+                <text x="350" y="145" fill="#EF5350" font-size="16" text-anchor="middle">3-State: 0.101</text>
+                <text x="500" y="145" fill="#4FC3F7" font-size="18" text-anchor="middle" font-weight="bold" filter="url(#glow)">7-State: 0.173</text>
+            </g>
+
+        </svg>
+
+        <div id="narrative-box" class="info-box">Click to begin presentation</div>
+    </div>
+
+    <div id="controls">
+        <!-- Optional instructional text can go here -->
+    </div>
+
+    <script>
+        const totalSteps = 6;
+        let currentStep = 0;
+
+        const narrativeTexts = {
+            1: "Performance Results: We evaluate models on cascading size prediction using MAE & RMSE",
+            2: "Classical IC Model provides baseline predictions on the Reddit dataset",
+            3: "S-NEM 3-State (Simplified) struggles significantly, missing nuanced behavioral dynamics",
+            4: "S-NEM 7-State (Ours) drastically reduces error by capturing full user engagement paths",
+            5: "Massive Improvement: Our full model achieves > 75% error reduction vs classical methods!",
+            6: "Classification Metrics: The 7-State model also achieves the highest F1-Score in predicting exact engagement."
+        };
+
+        const narrativeBox = document.getElementById('narrative-box');
+
+        function updateState() {
+            // Update visuals
+            for (let i = 1; i <= totalSteps; i++) {
+                const elements = document.querySelectorAll('.step-' + i);
+                elements.forEach(el => {
+                    if (i <= currentStep) {
+                        el.classList.add('visible');
+                    } else {
+                        el.classList.remove('visible');
+                    }
+                });
+            }
+
+            // Update narrative text
+            if (currentStep === 0) {
+                narrativeBox.classList.remove('visible');
+            } else {
+                narrativeBox.textContent = narrativeTexts[currentStep];
+                narrativeBox.classList.add('visible');
+            }
+        }
+
+        function nextStep() {
+            if (currentStep < totalSteps) {
+                currentStep++;
+                updateState();
+            }
+        }
+
+        function prevStep() {
+            if (currentStep > 0) {
+                currentStep--;
+                updateState();
+            }
+        }
+
+        // Event listeners
+        document.body.addEventListener('click', nextStep);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+                nextStep();
+            } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+                prevStep();
+            }
+        });
+
+        // Initialize
+        updateState();
+    </script>
+</body>
+
+</html>
