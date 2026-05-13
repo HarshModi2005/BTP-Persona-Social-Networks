@@ -33,7 +33,7 @@ OUTPUT_NPY = '/Users/harsh/Desktop/BTP/datasets/fandom_user_embeddings_v2.npy'
 OUTPUT_MAPPING = '/Users/harsh/Desktop/BTP/datasets/fandom_user_index_map.json'
 
 # Hyperparameters for weighting
-ALPHA = 3.0       # Consistency steepness (higher = punish off-topic)
+ALPHA = 1.0       # Consistency steepness (v3: reduced from 3.0 to preserve diverse interests)
 BETA = 0.5        # Emotion weight (1 + beta * |polarity|)
 DELTA = 1e-7      # Temporal decay rate (approx 1/year decay?)
 # 1 year ~ 3e7 seconds. If we want 1 year to be 0.5 weight: e^(-delta * 3e7) = 0.5 => delta ~ 2.3e-8

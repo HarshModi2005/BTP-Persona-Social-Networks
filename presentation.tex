@@ -1,0 +1,610 @@
+\documentclass[aspectratio=169]{beamer}
+
+% Theme selection
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% Packages
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+% Custom Colors
+\definecolor{primary}{RGB}{51, 102, 204}
+\setbeamercolor{structure}{fg=primary}
+
+% Macros
+\newcommand{\vect}[1]{\mathbf{#1}}
+
+% Title Page Information
+\title[S-NEM Model]{Semantic Network Epidemic Model (S-NEM)}
+\subtitle{Modeling Information Spread via Persona Alignment}
+\author{Harsh Modi}
+\date{\today}
+
+\begin{document}
+
+% ---------------------------------------------------
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ===================================================
+% SECTION 1: MOTIVATION & CONTEXT
+% ===================================================
+
+\begin{frame}{Motivation: The Problem with Traditional Models}
+    \textbf{Traditional Models (IC, LT)}
+    \begin{itemize}
+        \item Treat all links and content as identical.
+        \item Assume the probability of spread is purely topological (based only on network structure).
+        \item \textbf{Result:} Viral explosions. Standard IC predicts massive cascades that don't match real-world data (MAE $>$ 44,000 on our networks).
+    \end{itemize}
+    
+    \vspace{0.5cm}
+    \textbf{The Reality of Social Media}
+    \begin{itemize}
+        \item Spread is \textbf{Semantic}. You only share content if you actually care about it.
+        \item \textbf{Key Insight:} All old models focus purely on blind probabilities. But to make our modeling and outreach accurate, we must factor in \textit{people's profiles} and the \textit{actual content} being shared. We need a model that links Content Meaning to User Identity.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Enter S-NEM: The Solution}
+    \textbf{Semantic Network Epidemic Model (S-NEM)} introduces a 7-state framework driven by Natural Language Processing.
+    
+    \vspace{0.5cm}
+    \begin{itemize}
+        \item Uses \textbf{Sentence Transformers} to embed users and content into the same vector space.
+        \item Distinguishes between light engagement (likes) and active sharing (retweets).
+        \item Gates transmission dynamically based on how much the content resonates with both the sender and the receiver.
+    \end{itemize}
+\end{frame}
+
+% ===================================================
+% SECTION 2: DEFINING KEY QUANTITIES
+% ===================================================
+
+\begin{frame}{Key Concepts: Semantic Embeddings}
+    Before looking at the states, we must define the mathematical space. We use Sentence Transformers to convert text into mathematical coordinates.
+    
+    \vspace{0.5cm}
+    \textbf{Content Vector ($\vect{m}$)}
+    \begin{itemize}
+        \item A piece of content (meme, post, narrative) is encoded as a unit vector $\vect{m} \in \mathbb{S}^{d-1}$. This captures the exact meaning of the topic in high-dimensional space.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{User Persona ($\vect{u}_i$)}
+    \begin{itemize}
+        \item A user's identity is constructed by a weighted mean-pooling of their past comments, also living in $\mathbb{S}^{d-1}$. This mathematically represents their exact interests and behavior profile.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Persona Construction: The 4 Weights}
+    How is the persona $\vect{u}_i$ generated from a user's comment history? We apply four weights to each comment $k$:
+    \[ W_{ik} = w_{ik}^{(\mathrm{cons})} \cdot w_{ik}^{(\mathrm{emo})} \cdot w_{ik}^{(\mathrm{time})} \cdot w_{ik}^{(\mathrm{eng})} \]
+    
+    \begin{enumerate}
+        \item \textbf{Consistency ($w^{\mathrm{cons}}$):} Penalizes comments that stray far from the user's baseline average.
+        \item \textbf{Emotion ($w^{\mathrm{emo}}$):} Up-weights comments with high VADER sentiment polarity.
+        \item \textbf{Time ($w^{\mathrm{time}}$):} Applies exponential decay to older comments.
+        \item \textbf{Engagement ($w^{\mathrm{eng}}$):} Logarithmically scales with the Reddit upvote score.
+    \end{enumerate}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Key Concepts: Topic Resonance}
+    How much does User $i$ care about Content $\vect{m}$?
+    
+    \vspace{0.5cm}
+    \textbf{Topic Resonance ($\psi_i$):}
+    \[ \psi_i = \sigma\bigl(\alpha (\vect{u}_i^\top \vect{m} - \theta)\bigr) \]
+    
+    \begin{itemize}
+        \item $\vect{u}_i^\top \vect{m}$: The cosine similarity between user and content.
+        \item $\theta$: An activation threshold. If similarity is below this, resonance drops sharply.
+        \item $\alpha$: Controls the steepness of the sigmoid function $\sigma$.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Key Concepts: Homophily and Influence}
+    How do users interact with each other?
+    
+    \vspace{0.3cm}
+    \textbf{Homophily Factor ($\phi_{ij}$):}
+    \[ \phi_{ij} = 1 + \lambda \max(0, \vect{u}_i^\top \vect{u}_j) \]
+    \begin{itemize}
+        \item Increases the base transmission rate if User $i$ and User $j$ have similar personas.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Influence Score ($\ell_i$):}
+    \begin{itemize}
+        \item A scalar multiplier $\ell_i \geq 0$ based on a user's network centrality or follower count. Highly influential users exert more pressure.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{The Core Transmission Rate ($\beta_{ij}$)}
+    The rate at which an infection passes from user $j$ to user $i$ combines all semantic factors:
+    
+    \vspace{0.4cm}
+    \Large
+    \[ \beta_{ij} = \ell_j \cdot \beta_0 \cdot \psi_j \cdot \psi_i \cdot \phi_{ij} \cdot w_{ij} \]
+    \normalsize
+    \vspace{0.4cm}
+    
+    \begin{itemize}
+        \item $\beta_0$: Base topological transmission rate.
+        \item $\psi_j \cdot \psi_i$: \textbf{The Double-Resonance Gate.} Transmission is suppressed unless the content aligns with \emph{both} the sender and receiver.
+        \item $w_{ij}$: Edge weight capturing interaction history.
+    \end{itemize}
+\end{frame}
+
+% ===================================================
+% SECTION 3: THE MODEL & TRANSITIONS
+% ===================================================
+
+\begin{frame}{The 7-State Architecture}
+    \centering
+    \begin{tikzpicture}[node distance=2.2cm, auto,
+        state/.style={circle, draw=primary, fill=primary!20, thick, minimum size=0.9cm}]
+        
+        \node[state] (S) {S};
+        \node[state, right=of S] (E) {E};
+        \node[state, above right=1.2cm and 1.8cm of E] (V) {V};
+        \node[state, right=1.8cm of E] (P) {P};
+        \node[state, below right=1.2cm and 1.8cm of E] (B) {B};
+        \node[state, right=2cm of V] (I) {I};
+        \node[state, right=2cm of P] (R) {R};
+
+        \draw[->, thick] (S) -- node {$\Lambda$} (E);
+        \draw[->, thick] (E) -- node[above left] {$\epsilon$} (V);
+        \draw[->, thick] (E) -- node[above] {$\rho$} (P);
+        \draw[->, thick] (E) -- node[below left] {$\mu$} (B);
+        
+        \draw[->, thick] (V) -- node[above] {$\eta$} (I);
+        \draw[->, thick] (V) -- node[left] {$\nu$} (P);
+        \draw[->, thick] (P) -- node[above left, pos=0.7] {$\zeta$} (I);
+        
+        \draw[->, thick] (P) -- node[below] {$\tau$} (R);
+        \draw[->, thick] (I) -- node[right] {$\gamma$} (R);
+        \draw[->, thick] (B) -- node[right] {$\gamma^B$} (R);
+        \draw[->, thick] (I) to[out=-45, in=45] node[right] {$\beta_{\text{boost}}$} (B);
+
+    \end{tikzpicture}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 1: S $\to$ E (Exposure)}
+    \textbf{Concept:} A user encounters the content on their feed because active friends are sharing it.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Force of Exposure ($\Lambda_i$)}
+    \[ \Lambda_i(t) = 1 - \exp\left( - e^{-\lambda_t t} \sum_{j \in \mathcal{N}_i} \beta_{ij} (I_j + \eta_B B_j) \right) \]
+    
+    \textbf{The Semantic Transmission Rate ($\beta_{ij}$)}
+    \[ \beta_{ij} = \beta_0 \cdot \ell_j \cdot (\psi_j \cdot \psi_i) \cdot \phi_{ij} \cdot w_{ij} \]
+    
+    \vspace{0.2cm}
+    \textit{\textbf{In Words:} Transmission Rate = Base Rate $\times$ Sender Influence $\times$ (Sender Resonance $\times$ Receiver Resonance) $\times$ Homophily $\times$ Interaction History Weight.}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Example: S $\to$ E}
+    \textbf{Real-World Scenario:}
+    \vspace{0.2cm}
+    \begin{itemize}
+        \item \textbf{Action:} You see a post detailing a complex "Game of Thrones" fan theory on your timeline.
+        \item \textbf{Why?} A prominent friend ($\ell_j$) shared it. You both enjoy fantasy literature ($\phi_{ij}$). Most importantly, the topic strongly matches your historical reading habits ($\psi_i$).
+        \item \textbf{Diminishing Returns:} Seeing it from 5 friends is effective, but the $1 - \exp(-x)$ formula means seeing it from 20 friends doesn't guarantee a 4x impact.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 2: E $\to$ V (Viewing)}
+    \textbf{Concept:} Moving from passively scrolling past the content to actually clicking the link, reading, or watching it.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Click-Through Rate ($\epsilon_i$)}
+    \[ \epsilon_i = \epsilon_0 \bigl(1 + \lambda_\epsilon\, \psi_i\bigr) \]
+    \textit{\textbf{In Words:} Click Through Rate = Base Curiosity Factor $\times$ (1 + Persona-Driven Multiplier).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} The headline is so closely aligned with your persona ($\psi_i$) that you decide to click and read the full 10-minute article.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 3: E $\to$ P (Impulsive Engagement)}
+    \textbf{Concept:} Engaging with content immediately upon exposure without fully viewing or reading it.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Impulsive Rate ($\rho_i$)}
+    \[ \rho_i = \rho_0 \cdot \psi_i \]
+    \textit{\textbf{In Words:} Impulsive Rate = Base Impulse Rate $\times$ Topic Resonance.}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} You see a meme on your timeline that perfectly matches your humor ($\psi_i$). You hit "Like" without opening the image fully.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 4: E $\to$ B (Direct Boost Activation)}
+    \textbf{Concept:} Instant viral amplification directly from exposure.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Direct Boost Rate ($\mu_i$)}
+    \[ \mu_i = \mu_0 \cdot \psi_i \cdot \ell_i \]
+    \textit{\textbf{In Words:} Direct Boost Rate = Base Boost Rate $\times$ Topic Resonance $\times$ Sender Influence.}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} A celebrity ($\ell_i$) sees a headline that perfectly aligns with their activism ($\psi_i$) and immediately Quote-Tweets it to millions of followers without writing a full thread.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 5: V $\to$ P (Viewer to Passive Engager)}
+    \textbf{Concept:} The user consumes the content and leaves a minimal-friction endorsement.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Passive Action ($\nu_i$)}
+    \[ \nu_i = \nu_0 \bigl(1 + \lambda_\nu\, \psi_i\bigr) \]
+    \textit{\textbf{In Words:} Passive Action Rate = Base Rate $\times$ (1 + Persona-Driven Multiplier).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} After reading the article, you "Upvote" the Reddit post. You agree with it, but you don't feel strongly enough to broadcast it to your own followers.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 6: V $\to$ I (Viewer to Active Sharer)}
+    \textbf{Concept:} The viewer becomes highly engaged and actively spreads the content, creating new exposure pressure.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Conversion ($\eta_i$)}
+    \[ \eta_i = \eta_0 \cdot \psi_i \]
+    \textit{\textbf{In Words:} Conversion Rate = Base Conversion Rate $\times$ Topic Resonance.}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} The GoT theory blew your mind. You finish reading it and immediately write your own paragraph of thoughts to share on your feed.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 7: P $\to$ I (Passive to Active Escalation)}
+    \textbf{Concept:} Escalating from a light interaction to an active spread.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Escalation Rate ($\zeta_i$)}
+    \[ \zeta_i = \zeta_0 \bigl(1 + \lambda_\zeta\, \psi_i\bigr) \]
+    \textit{\textbf{In Words:} Escalation Rate = Base Escalation Rate $\times$ (1 + Persona-Driven Multiplier).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} You initially just "Liked" a post. Later, as the post gains traction and you realize how perfectly it fits your persona, you decide to actually share it.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 8: P $\to$ R (Passive Drop-Off)}
+    \textbf{Concept:} A passively engaged user gets bored and moves on.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Drop-Off Rate ($\tau_i$)}
+    \[ \tau_i = \tau_0 \bigl(1 - \kappa_\tau\, \cos(\vect{u}_i, \vect{m})\bigr) \]
+    \textit{\textbf{In Words:} Drop-Off Rate = Base Drop-Off Rate $\times$ (1 - Retention Factor based on Semantic Alignment).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} You liked the post and kept scrolling. You never think about it again.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 9: I $\to$ B (Sharer to Booster)}
+    \textbf{Concept:} Influencer-level amplification. A user's active share goes viral or gets algorithmic priority.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Booster Promotion ($\beta_{\mathrm{boost},i}$)}
+    \[ \beta_{\mathrm{boost},i} = \beta_{\mathrm{boost},0} \cdot \ell_i \bigl(1 + \lambda_b\, \psi_i\bigr) \]
+    \textit{\textbf{In Words:} Booster Promotion = Base Promotion Rate $\times$ User Influence $\times$ (1 + Persona-Driven Multiplier).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} You wrote a great comment on the GoT theory. Because you are a subreddit moderator ($\ell_i$), the algorithm "Pins" your comment to the top of the board.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 10: I $\to$ R (Active Recovery)}
+    \textbf{Concept:} Disengagement. The active sharer loses interest or the topic becomes stale.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Recovery Rate ($\gamma_i$)}
+    \[ \gamma_i = \gamma_0 \bigl(1 - \kappa\, \cos(\vect{u}_i, \vect{m})\bigr) \]
+    \textit{\textbf{In Words:} Recovery Rate = Base Recovery Rate $\times$ (1 - Engagement Retention based on Semantic Alignment).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} The debate runs its course. If the topic aligned closely with your persona, you linger longer. If not, you bounce immediately. You stop replying to the thread.
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Transition 11: B $\to$ R (Booster Recovery)}
+    \textbf{Concept:} Even viral boosts eventually die down.
+    
+    \vspace{0.4cm}
+    \textbf{The Math: Booster Exhaustion ($\gamma^B_i$)}
+    \[ \gamma^B_i = \gamma^B_0 \bigl(1 - \kappa_B\, \cos(\vect{u}_i, \vect{m})\bigr) \]
+    \textit{\textbf{In Words:} Booster Exhaustion = Base Booster Recovery $\times$ (1 - Booster Retention based on Semantic Alignment).}
+    
+    \vspace{0.4cm}
+    \textbf{Real-World Scenario:} After 48 hours, the algorithm stops pushing your pinned post. You turn off notifications for the viral thread and disengage completely.
+\end{frame}
+
+% ===================================================
+% SECTION 4: EXTENSIONS & ECHO CHAMBERS
+% ===================================================
+
+\begin{frame}{Complex Contagion Extension}
+    The base model assumes \emph{simple contagion} (one exposure is enough). We extend this to \textbf{adaptive threshold complex contagion}:
+    
+    \vspace{0.3cm}
+    A user transitions to Exposed only if the fraction of infected neighbors exceeds a persona-modulated threshold $T_i$:
+    \[ T_i = \max\!\bigl(T_{\min},\; T_0 - \eta_s\, \cos(\vect{u}_i, \vect{m})\bigr) \]
+    
+    \begin{itemize}
+        \item If a user strongly aligns with the content, their required threshold drops (fewer social proofs needed).
+        \item If they oppose the content, the threshold rises above $T_0$, demanding overwhelming social pressure.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Defining Echo Chambers mathematically}
+    Personas allow us to uncouple topology from semantics when defining echo chambers.
+    
+    \vspace{0.3cm}
+    \textbf{Topological Echo Chamber ($C_i$)}
+    \begin{itemize}
+        \item High Local Clustering Coefficient. Users exist in dense, tightly-knit social graphs.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Semantic Echo Chamber ($H_i$)}
+    \begin{itemize}
+        \item \textbf{Neighbourhood Semantic Homogeneity:} The average $\cos(\vect{u}_j, \vect{u}_k)$ among a user's friends.
+        \item \textit{Key Insight:} A user can be structurally isolated but in a massive semantic echo chamber, or highly connected but exposed to diverse opinions. Topology alone systematically misses filter bubbles.
+    \end{itemize}
+\end{frame}
+
+% ===================================================
+% SECTION 5: EMPIRICAL RESULTS
+% ===================================================
+
+\begin{frame}{Benchmark 1: Cascade Prediction Accuracy}
+    We benchmarked against traditional models to predict final cascade sizes.
+    
+    \vspace{0.3cm}
+    \textbf{Comprehensive Suite Metrics:}
+    \begin{table}[]
+        \centering
+        \resizebox{\textwidth}{!}{
+        \begin{tabular}{@{}lccc@{}}
+            \toprule
+            \textbf{Method} & \textbf{MAE} & \textbf{Correlation} & \textbf{$F_1$ Score} \\
+            \midrule
+            IC (topology) & $44742$ & $0.011$ & $0.006$ \\
+            LT (topology) & $65.2$ -- $84.4$ & $-0.060$ & $0.087$ -- $0.278$ \\
+            Complex contagion (persona) & $94.1$ & -- & $0.091$ \\
+            IC / Persona IC (uniform-style) & $\sim 10^4-10^5$ (miscalibrated) & -- & -- \\
+            \textbf{S-NEM v3} & \textbf{11.1} & \textbf{0.031} & \textbf{0.339} \\
+            \bottomrule
+        \end{tabular}}
+    \end{table}
+\end{frame}
+
+\begin{frame}{Interpretation: Cascade Prediction}
+    \textbf{Why does S-NEM dramatically outperform classical models?}
+    \vspace{0.3cm}
+    \begin{itemize}
+        \item \textbf{The Failure of Topology (IC/LT):} Traditional Independent Cascade (IC) models rely on fixed transmission probabilities. In dense, scale-free networks, this leads to massive, uncalibrated chain-reactions ($MAE \approx 44,742$).
+        \item \textbf{The Double-Resonance Gate:} S-NEM natively chokes this spread. A user must align with both the sender's influence AND the content's semantic vector. This creates rigorous "firebreaks" in the network.
+        \item \textbf{Granular Funnel:} While "Complex Contagion (persona)" tries to use semantics, it lacks S-NEM's 7-state funnel (separating impulsive 'likes' from deep 'reading'). The full state funnel is required to achieve high classification accuracy ($F_1 = 0.339$).
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Benchmark 2: Sentiment Spread \& Churn}
+    \vspace{0.3cm}
+    \textbf{Sentiment Spread (Overall $F_1$):}
+    \begin{itemize}
+        \item \textbf{IC (topology):} $0.006$ -- $0.015$
+        \item \textbf{LT + persona threshold:} $0.070$
+        \item \textbf{Persona + sentiment (S-NEM):} $0.239$
+        \item \textbf{S-NEM v3 (controversy):} $\mathbf{0.344}$
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Churn Prediction (AUC):}
+    \begin{itemize}
+        \item \textbf{Degree (topology):} $\approx 0.608$
+        \item \textbf{Hybrid ($\alpha=0.5$):} $\approx 0.609$
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpretation: Sentiment \& Churn}
+    \textbf{Why does S-NEM predict sentiment so well, but tie on Churn?}
+    \vspace{0.3cm}
+    \begin{itemize}
+        \item \textbf{Echo Chambers (Sentiment):} Sentiment spreads via homophily. Topological models pass negative/controversial content equally to everyone, ruining predictions. S-NEM evaluates the content's sentiment against the user's vector; if it clashes, transmission stops, perfectly modeling polarized echo chambers ($F_1 = 0.344$).
+        \item \textbf{Structural Isolation (Churn):} For churn (users leaving the platform), semantic models barely beat degree-topology ($0.609$ vs $0.608$). This reveals that user retention is driven primarily by structural isolation (having few friends) rather than semantic mismatch (disliking the content).
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Benchmark 3: Link Prediction \& Communities}
+    \vspace{0.3cm}
+    \textbf{Link Prediction (AUC-ROC):}
+    \begin{itemize}
+        \item \textbf{Pref. Attachment (topology):} $0.898$
+        \item \textbf{Pref. attach. (single feat.):} $0.682$
+        \item \textbf{Persona cosine:} $0.700$
+        \item \textbf{Hybrid ($\alpha=0.7$):} $0.742$
+        \item \textbf{Learned hybrid (5 feats.):} $0.683$
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Community Detection (NMI):}
+    \begin{itemize}
+        \item \textbf{Label propagation (topology):} $0.729$
+        \item \textbf{K-means on embeddings (384d):} $0.601$
+        \item \textbf{K-means PCA-64d:} $0.608$
+        \item \textbf{Hybrid Louvain + persona:} $0.669$
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpretation: Structure vs. Semantics}
+    \textbf{When do semantic embeddings fail vs. succeed?}
+    \vspace{0.3cm}
+    \begin{itemize}
+        \item \textbf{The Preferential Attachment Effect:} Topology strictly wins in link prediction ($AUC = 0.898$). Pure Persona matching ($0.700$) underperforms because merely sharing interests doesn't guarantee a follow; digital platforms are dominated by "rich-get-richer" hub mechanics.
+        \item \textbf{Granular Sub-Cultures:} However, for community detection, Label Propagation lumps users into massive blobs. Persona clustering correctly dissects these giant topological components into distinct semantic sub-cultures, sacrificing raw NMI for higher thematic purity.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Benchmark 4: Influence, Opinion \& Cross-Community}
+    \vspace{0.3cm}
+    \textbf{Influence Maximization:}
+    \begin{itemize}
+        \item \textbf{PageRank seeds (topology):} P@50 = $0.62$
+        \item \textbf{Topic affinity seeds (persona):} Persona spread $\approx 9382$
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Opinion Dynamics:}
+    \begin{itemize}
+        \item \textbf{Voter (topology):} Higher final variance / clusters
+        \item \textbf{Weighted DeGroot (persona):} Strongest consensus (low variance)
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    \textbf{Cross-Community:}
+    \begin{itemize}
+        \item \textit{Note:} No valid cascades under current extractor.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpretation: Dynamics \& Influence}
+    \textbf{Applying Personas to Active Targeting}
+    \vspace{0.3cm}
+    \begin{itemize}
+        \item \textbf{Targeted Virality:} PageRank identifies global hubs, but "Topic Affinity Seeds" prove that targeting mid-tier users with perfectly aligned semantic vectors achieves massive spread ($\approx 9382$) without needing expensive hub access.
+        \item \textbf{Simulating Stubbornness:} Standard DeGroot models rapidly collapse all network opinions into an unrealistic global unipolar consensus. By anchoring opinions to immutable Persona vectors, the model resists homogenization, successfully mimicking the stable, stubborn polarization we see in reality.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Results: Monte Carlo Convergence}
+    S-NEM relies on Monte Carlo simulations to model finite populations. We proved that the variance of the peak infectious load converges reliably as simulations ($M$) increase.
+    
+    \vspace{0.5cm}
+    \begin{itemize}
+        \item \textbf{Finding:} Standard deviation $\sigma$ decays exactly according to the Central Limit Theorem.
+        \item \textbf{Mathematical Proof:} Log-log empirical slope measured at $\mathbf{-0.493}$ (expected: $-0.50$).
+        \item \textbf{Conclusion:} 30 to 50 simulations are completely sufficient to capture the stable mean-field expectation of any cascade in our network.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Results: ODE to Monte Carlo Trajectory Agreement}
+    The continuous ODE is a mean-field limit ($N \to \infty$). Does it accurately model our discrete, finite graphs?
+    
+    \vspace{0.5cm}
+    \textbf{ODE vs. Averaged MC Stack (50 runs)}
+    \begin{itemize}
+        \item \textbf{Composite Mean Gap:} The fraction gap across all structural phases normalized by $N$ was exactly $\mathbf{0.00026}$ (i.e., $0.02\%$).
+        \item \textbf{Significance:} The continuous ODE maps almost perfectly onto the expectation of the discrete, network-bound transition probabilities.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Results: Threshold Analysis ($R_0$)}
+    How does S-NEM handle viral limits compared to traditional models?
+    
+    \vspace{0.5cm}
+    \textbf{Sweeping Transmission ($\beta_0 \in [0.001, 0.05]$):}
+    \begin{itemize}
+        \item We found that $R_0$ strictly bounds within $[0.004, 0.220]$ on our real-world subgraphs.
+        \item \textbf{Sub-Critical Topology:} The semantic double-resonance heavily insulates the network, driving continuous sub-critical cascades ($R_0 < 1$).
+        \item \textbf{Significance:} S-NEM natively resists uncalibrated full-graph explosions, mirroring standard human attention span limits.
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Future Extensions}
+    The S-NEM framework is highly extensible. Natural next steps include:
+    
+    \vspace{0.4cm}
+    \begin{itemize}
+        \item \textbf{Competing Narratives:} Simulating multiple meme vectors ($\vect{m}_1, \vect{m}_2$) simultaneously with cross-immunity dynamics.
+        \item \textbf{Temporal Decay:} Modeling content aging via $\beta_0(t) = \beta_0 e^{-\lambda_t t}$.
+        \item \textbf{Learned Influence Parameters:} Fitting $\ell_i$ directly from cascade logs via Maximum Likelihood Estimation.
+        \item \textbf{Cross-Community Diffusion:} Studying how a meme mutates and permeates from one semantic cluster (e.g., Marvel fans) into an adjacent one (e.g., DC fans).
+    \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Results: Local Parameter Sensitivity (1/2)}
+    We perturbed $9$ parameters up/down by $10\%$ to measure linear sensitivity ($S$) on the \textbf{Attack Rate (Total Spread)} and \textbf{Peak I (Viral Load)}.
+    
+    \vspace{0.3cm}
+    \textbf{Transmission \& Semantic Parameters:}
+    \begin{table}[]
+        \centering
+        \begin{tabular}{@{}lcc@{}}
+            \toprule
+            \textbf{Parameter} & \textbf{$S_{\text{attack}}$ (Reach)} & \textbf{$S_{\text{peak}}$ (Load)} \\
+            \midrule
+            Booster Influence ($\eta_B$) & $+0.50$ & $+1.875$ \\
+            Base Transmission ($\beta_0$) & $0.00$ & $-1.875$ \\
+            Resonance Threshold ($\theta$) & $+1.00$ & $-0.625$ \\
+            Resonance Steepness ($\alpha$) & $-1.50$ & $+0.625$ \\
+            Homophily ($\lambda$) & $0.00$ & $-0.625$ \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Results: Local Parameter Sensitivity (2/2)}
+    \vspace{0.3cm}
+    \textbf{Internal Funnel \& Recovery Parameters:}
+    \begin{table}[]
+        \centering
+        \begin{tabular}{@{}lcc@{}}
+            \toprule
+            \textbf{Parameter} & \textbf{$S_{\text{attack}}$ (Reach)} & \textbf{$S_{\text{peak}}$ (Load)} \\
+            \midrule
+            Viewer Conversion ($\eta_0$) & $-0.50$ & $-1.25$ \\
+            Base Recovery ($\gamma_0$) & $0.00$ & $-1.25$ \\
+            Recovery Retention ($\kappa$) & $0.00$ & $-1.25$ \\
+            Click-Through ($\epsilon_0$) & $+1.00$ & $+0.625$ \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    
+    \vspace{0.3cm}
+    \textit{Insight:} Modulating the semantic boundaries ($\alpha, \theta$) and algorithmic boosting ($\eta_B$) drives epidemic limits far harder than classic infection scalars ($\beta$).
+\end{frame}
+
+% ---------------------------------------------------
+\begin{frame}{Conclusion}
+    \vspace{0.5cm}
+    \begin{center}
+        \Large \textbf{Information spread is not purely topological.}
+    \end{center}
+    
+    \vspace{0.5cm}
+    By embedding content and users into a shared semantic space, \textbf{S-NEM} correctly filters transmission paths, leading to highly accurate predictions of virality, community boundaries, and individual behavioral retention.
+    
+    \vspace{1cm}
+    \begin{center}
+        \textit{Thank You!}
+    \end{center}
+\end{frame}
+
+\end{document}

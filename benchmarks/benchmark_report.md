@@ -1,133 +1,113 @@
 # Persona Model Benchmark Report
 
-**Generated:** 2026-01-21
+**Generated:** 2026-04-06T20:46:13.789243
 
 ## Executive Summary
 
-We performed a comprehensive benchmark comparing the **Persona-based Social Network Model** (using semantic embeddings) against conventional **Topology-based Models**.
+- **Benchmarks Compared:** 7
+- **Persona Model Wins:** 3
+- **Topology Model Wins:** 4
 
-**Key Findings:**
-1.  **Link Prediction**: Persona models **outperformed** topology models (AUC 0.96 vs 0.94), proving that semantic interest is a stronger predictor of future interaction than mere structural proximity.
-2.  **Community Detection**: Topology models (Label Propagation) were **better** at recovering Reddit communities (NMI 0.84 vs 0.63). This is expected as subreddits are structural units; semantic clusters are more fluid and cross-cutting.
-3.  **Influence Maximization**: A **Hybrid** approach is best. Topology (Greedy IC) maximizes raw reach, but Persona (Topic Affinity) is highly efficient at reaching specific target audiences.
-4.  **Viral Marketing**: Simulation of *The Witcher 3* launch showed that **Persona-Targeted Seeding** (reaching niche fans) achieved comparable reach to expensive **Celebrity Seeding** (High Degree), validating the cost-effectiveness of micro-influencers.
-6.  **Algorithmic Fairness**: Topology (PageRank) is **heavily biased** towards majority communities (76% of top results). Persona models significantly reduce this bias (only 5-14% from majority), promoting fairer visibility based on relevance rather than connectivity.
+## Persona vs topology (same metric per task)
 
----
+| Benchmark | Metric | Persona (method, value) | Topology (method, value) | Winner |
+|-----------|--------|---------------------------|--------------------------|--------|
+| link_prediction | AUC-ROC | Hybrid (α=0.7) (0.7416) | Pref. Attachment (0.8984) | topology |
+| community_detection | NMI | Hybrid Louvain+Persona (0.6688) | Label Propagation (Topology) (0.7288) | topology |
+| influence_maximization | Spread_Persona | Topic Affinity (Persona) (9382) | PageRank (Topology) (9376) | persona |
+| cascade_prediction | MAE | Complex Contagion (Persona) (94.06) | LT (Topology) (65.16) | topology |
+| opinion_dynamics | Avg_Clusters | Bounded Confidence (Persona) (2.4) | Voter (Topology) (4.2) | topology |
+| sentiment_spread | Overall_F1 | Persona + Sentiment (S-NEM) (0.2394) | IC Topology (0.01478) | persona |
+| churn_prediction | AUC-ROC | Hybrid (α=0.5) (0.6093) | Degree Centrality (Topology) (0.6084) | persona |
+
+## Execution Times
+
+| Benchmark | Time (min) |
+|-----------|------------|
+| link_prediction | 1.3 |
+| community_detection | 1.4 |
+| influence_maximization | 4.1 |
+| cascade_prediction | 1090.1 |
+| opinion_dynamics | 46.1 |
+| cross_community | 0.3 |
+| sentiment_spread | 78.8 |
+| churn_prediction | 0.1 |
 
 ## Detailed Results
 
-### 1. Link Prediction
-| Method | AUC-ROC | Precision@100 |
-|--------|---------|---------------|
-| Pref. Attachment (Topology) | 0.9374 | 1.0000 |
-| **Hybrid (Persona + Topo)** | **0.9646** | **1.0000** |
+### Link Prediction
 
-### 2. Community Detection
-| Method | NMI | Modularity |
-|--------|-----|------------|
-| **Label Propagation (Topology)** | **0.8408** | 0.6246 |
-| Spectral Clustering (Persona) | 0.6283 | 0.2246 |
+| Method | Metrics |
+|--------|--------|
+| Common Neighbors | AUC-ROC=0.6571, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=1.0000 |
+| Jaccard | AUC-ROC=0.6567, Precision@100=0.9200, Precision@500=0.9780, Precision@1000=0.9830 |
+| Adamic-Adar | AUC-ROC=0.6571, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=0.9990 |
+| Pref. Attachment | AUC-ROC=0.8984, Precision@100=1.0000, Precision@500=0.9980, Precision@1000=0.9910 |
+| Persona (Cosine) | AUC-ROC=0.7005, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=0.9980 |
+| Hybrid (α=0.3) | AUC-ROC=0.7414, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=0.9990 |
+| Hybrid (α=0.5) | AUC-ROC=0.7415, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=0.9990 |
+| Hybrid (α=0.7) | AUC-ROC=0.7416, Precision@100=1.0000, Precision@500=1.0000, Precision@1000=0.9990 |
 
-### 3. Influence Maximization (Spread)
-| Method | IC Spread | Persona Spread |
-|--------|-----------|----------------|
-| **Greedy IC (Topology)** | 2737.1 | **2910.4** |
-| Topic Affinity (Persona) | **2740.1** | 2907.4 |
+### Community Detection
 
-### 4. Opinion Dynamics
-- **Consensus**: Persona models (Weighted DeGroot) lead to faster and tighter consensus (Variance 0.00015).
-- **Diversity**: Topology models (Voter) maintain more diversity (Variance 0.0589).
+| Method | Metrics |
+|--------|--------|
+| Louvain (Topology) | NMI=0.7288, Purity=0.7226, Modularity=0.7085, Num_Communities=26 |
+| Label Propagation (Topology) | NMI=0.7288, Purity=0.7046, Modularity=0.7027, Num_Communities=532 |
+| K-Means (Persona) | NMI=0.6005, Purity=0.7290, Modularity=-1.0000, Num_Communities=28 |
+| Spectral (Persona) | NMI=0.6264, Purity=0.7523, Modularity=-1.0000, Num_Communities=28 |
+| Hybrid Louvain+Persona | NMI=0.6688, Purity=0.7279, Modularity=0.3013, Num_Communities=50 |
 
-### 5. Cascade Prediction
-*Status: Validated functionality. Persona models integrate semantic similarity to adjust transmission probabilities.*
+### Influence Maximization
 
----
+| Method | Metrics |
+|--------|--------|
+| Degree (Topology) | Spread_IC=8476.8500, Spread_Persona=9375.4700, Precision@K=0.4000 |
+| PageRank (Topology) | Spread_IC=8467.2100, Spread_Persona=9375.7400, Precision@K=0.6200 |
+| Topic Affinity (Persona) | Spread_IC=8467.4600, Spread_Persona=9382.1600, Precision@K=0.3600 |
+| Diverse Bridges (Persona) | Spread_IC=8462.9700, Spread_Persona=9380.0100, Precision@K=0.3400 |
 
-## Additional Simulations (with Results)
+### Cascade Prediction
 
-### 6. Echo Chamber Detection (`simulate_echo_chambers.py`)
-Detects users trapped in semantic "filter bubbles" using two approaches:
-- **Topology**: High clustering coefficient = echo chamber
-- **Persona**: High semantic homogeneity in neighborhood = echo chamber
+| Method | Metrics |
+|--------|--------|
+| IC (Topology) | MAE=43915.0697, Correlation=0.0294, Avg_F1=0.0110 |
+| LT (Topology) | MAE=65.1564, Correlation=0.0315, Avg_F1=0.2783 |
+| Persona IC | MAE=34720.0585, Correlation=0.0268, Avg_F1=0.0080 |
+| Complex Contagion (Persona) | MAE=94.0600, Correlation=-0.0057, Avg_F1=0.0907 |
 
-| Detection Method | Users in Echo Chambers | Percentage |
-|------------------|------------------------|------------|
-| Topology (High Clustering) | 20 | 0.4% |
-| **Persona (High Homogeneity)** | **1,040** | **20.8%** |
+### Opinion Dynamics
 
-**Agreement Analysis:**
-- Both methods agree: 17 users
-- Topology only: 3 users (structurally clustered but semantically diverse)
-- Persona only: 1,023 users (semantically homogeneous but structurally sparse)
-- Correlation: **0.264** (WEAK) → Methods capture **different** echo chambers!
+| Method | Metrics |
+|--------|--------|
+| Voter (Topology) | Avg_Final_Variance=0.0777, Std_Final_Variance=0.0245, Avg_Clusters=4.2000, Avg_Convergence_Time=-1, Convergence_Rate=0.0000 |
+| DeGroot (Topology) | Avg_Final_Variance=0.0000, Std_Final_Variance=0.0000, Avg_Clusters=1.0000, Avg_Convergence_Time=5.0000, Convergence_Rate=1.0000 |
+| Bounded Confidence (Persona) | Avg_Final_Variance=0.0001, Std_Final_Variance=0.0001, Avg_Clusters=2.4000, Avg_Convergence_Time=7.5000, Convergence_Rate=1.0000 |
+| Weighted DeGroot (Persona) | Avg_Final_Variance=0.0000, Std_Final_Variance=0.0000, Avg_Clusters=1.0000, Avg_Convergence_Time=2.0000, Convergence_Rate=1.0000 |
+| Polarization (Persona) | Avg_Final_Variance=0.0001, Std_Final_Variance=0.0000, Avg_Clusters=1.8000, Avg_Convergence_Time=26.2000, Convergence_Rate=1.0000 |
 
-**Key Insight**: Persona models identify "hidden" echo chambers invisible to topology analysis.
+### Cross Community
 
----
+| Method | Metrics |
+|--------|--------|
 
-### 7. Temporal Dynamics (`simulate_temporal_dynamics.py`)
-Analyzes how user personas evolve across 5 weeks (May 2015):
+### Sentiment Spread
 
-| User Category | Count | Percentage | Description |
-|---------------|-------|------------|-------------|
-| Stable | 4 | 0.1% | Drift < 0.2 |
-| Moderate | 689 | 9.6% | Drift 0.2-0.5 |
-| **Volatile** | **6,480** | **90.3%** | Drift ≥ 0.5 |
+| Method | Metrics |
+|--------|--------|
+| IC Topology | positive_MAE=43013.0076, positive_F1=0.0121, negative_MAE=45803.2394, negative_F1=0.0073, neutral_MAE=44926.9621, neutral_F1=0.0250, Overall_MAE=44581.0697, Overall_F1=0.0148 |
+| LT Persona (Complex Contagion) | positive_MAE=196.6515, positive_F1=0.0716, negative_MAE=55.4697, negative_F1=0.0756, neutral_MAE=239.1515, neutral_F1=0.0636, Overall_MAE=163.7576, Overall_F1=0.0703 |
+| Persona + Sentiment (S-NEM) | positive_MAE=75.2177, positive_F1=0.3069, negative_MAE=5162.5237, negative_F1=0.1063, neutral_MAE=51.6652, neutral_F1=0.3050, Overall_MAE=1763.1355, Overall_F1=0.2394 |
 
-**Engagement vs Stability:**
-- High-activity users (all 5 weeks): **avg drift = 0.62**
-- Low-activity users: **avg drift = 0.75**
-- ✅ **HYPOTHESIS CONFIRMED**: Regular users have more stable personas!
+### Churn Prediction
 
-**Community Migration:** 1,878 users changed their primary subreddit.
+| Method | Metrics |
+|--------|--------|
+| Degree Centrality (Topology) | AUC-ROC=0.6084, Avg_Precision=0.1023, F1_Optimal=0.1676, Optimal_Threshold=0.9934, Precision_at_K=0.1180 |
+| Neighbor Activity (Topology) | AUC-ROC=0.5388, Avg_Precision=0.0962, F1_Optimal=0.1501, Optimal_Threshold=0.9939, Precision_at_K=0.1235 |
+| Semantic Drift (S-NEM) | AUC-ROC=0.5975, Avg_Precision=0.1127, F1_Optimal=0.1627, Optimal_Threshold=0.0821, Precision_at_K=0.1445 |
+| Topic Resonance Drop (S-NEM) | AUC-ROC=0.5736, Avg_Precision=0.0859, F1_Optimal=0.1594, Optimal_Threshold=0.0668, Precision_at_K=0.1900 |
+| Hybrid (α=0.5) | AUC-ROC=0.6093, Avg_Precision=0.1151, F1_Optimal=0.1656, Optimal_Threshold=0.5347, Precision_at_K=0.1459 |
+| Hybrid (α=0.7) | AUC-ROC=0.6033, Avg_Precision=0.1139, F1_Optimal=0.1631, Optimal_Threshold=0.3560, Precision_at_K=0.1465 |
+| _meta | n_users_evaluated=20000, n_churned=48099, n_retained=88387, churn_rate=0.3524, min_train_posts=5 |
 
----
-
-### 8. Bot Detection (`simulate_bot_detection.py`)
-Distinguishes automated bots from human users using combined features:
-
-| Feature | Bots (avg) | Humans (avg) | Difference |
-|---------|------------|--------------|------------|
-| Comment Count | **554** | 4.5 | 123x higher |
-| Content Repetitiveness | **0.11** | 0.00 | Bots repeat content |
-| Unique Subreddits | **11** | 0.5 | 22x more subreddits |
-| Network Degree | **785** | 12.8 | 61x more connections |
-
-**Known Bots Detected:** 11 (including AutoModerator, TweetsInCommentsBot, MTGCardFetcher)
-
-**Detection Performance:**
-| Threshold | Precision | Recall |
-|-----------|-----------|--------|
-| 2 | 0.50 | 0.18 |
-| **3** | **1.00** | **0.18** |
-| 4 | 1.00 | 0.09 |
-
-**Key Insight**: Bots have unusually high activity and content repetitiveness—features invisible to pure topology analysis.
-
----
-
-### 9. Recommendation System (`simulate_recommendation.py`)
-Compares user/content recommendation approaches:
-
-**Recommendation Diversity:**
-| Method | Average Diversity |
-|--------|-------------------|
-| **Topology (Friend-of-Friend)** | **0.34** |
-| Persona (Embedding Similarity) | 0.15 |
-
-- Topology recommends more **structurally diverse** users
-- Persona recommends more **semantically similar** users (niche discovery)
-
-**Key Insight**: Persona-based recommendations excel at cross-network niche content discovery. Hybrid approaches balance structural reach with semantic relevance.
-
----
-
-## Conclusion
-
-The **Persona Model** adds significant value in tasks requiring **content awareness**:
-- Predicting *specific* links (who will reply to whom?).
-- Designing **targeted marketing** campaigns.
-- Modeling **complex contagion** where interest matters.
-
-However, for broad structural tasks like **Community Detection** or generic **Epidemic Containment**, traditional **Topology Models** remain the gold standard. The best systems will likely be **Hybrid**, leveraging topology for structure and persona for nuance.

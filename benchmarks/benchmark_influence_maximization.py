@@ -21,8 +21,6 @@ try:
 except ImportError:
     HAS_NETWORKX = False
 
-from sentence_transformers import SentenceTransformer
-
 # Local imports
 import sys; sys.path.append('..'); from data_utils import (
     load_network, load_embeddings, load_raw_comments,

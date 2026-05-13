@@ -5,6 +5,10 @@ Run all benchmarks and generate a comprehensive comparison report.
 """
 
 import os
+
+# Skip TensorFlow init when SentenceTransformer loads (avoids long mutex stalls on macOS).
+os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
+os.environ.setdefault("USE_TF", "0")
 import json
 import time
 import argparse
@@ -17,6 +21,9 @@ from benchmark_community_detection import run_community_detection_benchmark
 from benchmark_influence_maximization import run_influence_maximization_benchmark
 from benchmark_cascade_prediction import run_cascade_prediction_benchmark
 from benchmark_opinion_dynamics import run_opinion_dynamics_benchmark
+from benchmark_cross_community_contagion import run_cross_community_benchmark
+from benchmark_sentiment_spread import run_sentiment_spread_benchmark
+from benchmark_churn_prediction import run_churn_prediction_benchmark
 
 
 def run_all_benchmarks(
@@ -115,9 +122,9 @@ def run_all_benchmarks(
     
     # === Benchmark 5: Opinion Dynamics ===
     print("\n\n" + "█" * 70)
-    print("█  BENCHMARK 5/5: OPINION DYNAMICS")
+    print("█  BENCHMARK 5/8: OPINION DYNAMICS")
     print("█" * 70)
-    
+
     start = time.time()
     try:
         all_results['opinion_dynamics'] = run_opinion_dynamics_benchmark(
@@ -130,7 +137,61 @@ def run_all_benchmarks(
         print(f"ERROR: {e}")
         all_results['opinion_dynamics'] = {'error': str(e)}
     timings['opinion_dynamics'] = time.time() - start
-    
+
+    # === Benchmark 6: Cross-Community Contagion ===
+    print("\n\n" + "█" * 70)
+    print("█  BENCHMARK 6/8: CROSS-COMMUNITY CONTAGION")
+    print("█" * 70)
+
+    start = time.time()
+    try:
+        all_results['cross_community'] = run_cross_community_benchmark(
+            n_cascades=50 if quick_mode else 150,
+            n_simulations=15 if quick_mode else 30,
+            seed=seed,
+            limit=1_000_000 if quick_mode else None,
+        )
+    except Exception as e:
+        print(f"ERROR: {e}")
+        all_results['cross_community'] = {'error': str(e)}
+    timings['cross_community'] = time.time() - start
+
+    # === Benchmark 7: Sentiment Spread ===
+    print("\n\n" + "█" * 70)
+    print("█  BENCHMARK 7/8: SENTIMENT / CONTROVERSY SPREAD")
+    print("█" * 70)
+
+    start = time.time()
+    try:
+        all_results['sentiment_spread'] = run_sentiment_spread_benchmark(
+            n_cascades=90 if quick_mode else 200,
+            n_simulations=15 if quick_mode else 30,
+            seed=seed,
+            limit=1_000_000 if quick_mode else None,
+        )
+    except Exception as e:
+        print(f"ERROR: {e}")
+        all_results['sentiment_spread'] = {'error': str(e)}
+    timings['sentiment_spread'] = time.time() - start
+
+    # === Benchmark 8: User Churn Prediction ===
+    print("\n\n" + "█" * 70)
+    print("█  BENCHMARK 8/8: USER CHURN PREDICTION")
+    print("█" * 70)
+
+    start = time.time()
+    try:
+        all_results['churn_prediction'] = run_churn_prediction_benchmark(
+            top_subreddits=5 if quick_mode else 10,
+            min_train_posts=5,
+            seed=seed,
+            limit=500_000 if quick_mode else None,
+        )
+    except Exception as e:
+        print(f"ERROR: {e}")
+        all_results['churn_prediction'] = {'error': str(e)}
+    timings['churn_prediction'] = time.time() - start
+
     # === Final Summary ===
     print("\n\n" + "=" * 70)
     print("FINAL SUMMARY: ALL BENCHMARKS")
@@ -175,7 +236,7 @@ def run_all_benchmarks(
         if valid:
             best = min(valid, key=lambda x: x[1]['MAE'])
             print(f"  Cascade Prediction: Best method = {best[0]} (MAE={best[1]['MAE']:.2f})")
-    
+
     # Opinion Dynamics
     if 'opinion_dynamics' in all_results and 'error' not in all_results['opinion_dynamics']:
         od = all_results['opinion_dynamics']
@@ -184,55 +245,104 @@ def run_all_benchmarks(
             most_consensus = min(valid, key=lambda x: x[1]['Avg_Final_Variance'])
             most_diverse = max(valid, key=lambda x: x[1]['Avg_Clusters'])
             print(f"  Opinion Dynamics: Most consensus = {most_consensus[0]}, Most diverse = {most_diverse[0]}")
+
+    # Cross-Community Contagion
+    if 'cross_community' in all_results and 'error' not in all_results['cross_community']:
+        cc = all_results['cross_community']
+        valid = [(k, v) for k, v in cc.items() if isinstance(v, dict) and 'Avg_F1' in v]
+        if valid:
+            best = max(valid, key=lambda x: x[1]['Avg_F1'])
+            fpr_best = min(valid, key=lambda x: x[1]['False_Positive_Rate'])
+            print(f"  Cross-Community: Best F1 = {best[0]} ({best[1]['Avg_F1']:.4f}) | "
+                  f"Lowest FPR = {fpr_best[0]} ({fpr_best[1]['False_Positive_Rate']:.4f})")
+
+    # Sentiment Spread
+    if 'sentiment_spread' in all_results and 'error' not in all_results['sentiment_spread']:
+        ss = all_results['sentiment_spread']
+        valid = [(k, v) for k, v in ss.items() if isinstance(v, dict) and 'Overall_F1' in v]
+        if valid:
+            best = max(valid, key=lambda x: x[1]['Overall_F1'])
+            print(f"  Sentiment Spread: Best Overall F1 = {best[0]} ({best[1]['Overall_F1']:.4f})")
+
+    # Churn Prediction
+    if 'churn_prediction' in all_results and 'error' not in all_results['churn_prediction']:
+        ch = all_results['churn_prediction']
+        valid = [(k, v) for k, v in ch.items() if isinstance(v, dict) and 'AUC-ROC' in v]
+        if valid:
+            best = max(valid, key=lambda x: x[1]['AUC-ROC'])
+            print(f"  Churn Prediction: Best AUC-ROC = {best[0]} ({best[1]['AUC-ROC']:.4f})")
     
     # Persona vs Topology summary
     print("\n[Persona vs Topology Summary]")
     persona_wins = 0
     topology_wins = 0
-    
-    # Count wins per benchmark
     benchmarks_compared = 0
-    
+    comparison_rows = []
+
+    # Per-benchmark scoring metric (higher = better)
+    benchmark_metric_map = {
+        'link_prediction':    ('AUC-ROC', 1),
+        'community_detection': ('NMI', 1),
+        'influence_maximization': ('Spread_Persona', 1),
+        'cascade_prediction': ('MAE', -1),        # lower is better
+        'opinion_dynamics':   ('Avg_Clusters', 1),
+        'cross_community':    ('Avg_F1', 1),
+        'sentiment_spread':   ('Overall_F1', 1),
+        'churn_prediction':   ('AUC-ROC', 1),
+    }
+
     for bname, bresults in all_results.items():
         if isinstance(bresults, dict) and 'error' not in bresults:
+            metric_key, direction = benchmark_metric_map.get(bname, (None, 1))
+            if metric_key is None:
+                continue
+
             persona_best = None
             topo_best = None
-            
+
             for method, metrics in bresults.items():
-                if not isinstance(metrics, dict):
+                if not isinstance(metrics, dict) or metric_key not in metrics:
                     continue
-                
-                # Determine score (different metrics per benchmark)
-                if bname == 'link_prediction':
-                    score = metrics.get('AUC-ROC', 0)
-                elif bname == 'community_detection':
-                    score = metrics.get('NMI', 0)
-                elif bname == 'influence_maximization':
-                    score = metrics.get('Spread_Persona', 0)
-                elif bname == 'cascade_prediction':
-                    score = -metrics.get('MAE', float('inf'))  # Lower is better
-                elif bname == 'opinion_dynamics':
-                    score = metrics.get('Avg_Clusters', 0)  # More diversity
-                else:
-                    continue
-                
-                if 'Persona' in method or 'persona' in method or 'Hybrid' in method:
+                score = float(metrics[metric_key]) * direction
+
+                is_persona = any(kw in method for kw in (
+                    'Persona', 'persona', 'S-NEM', 'Semantic', 'Hybrid',
+                    'Sentiment', 'Churn', 'Drift', 'Resonance'))
+                is_topo = any(kw in method for kw in (
+                    'Topology', 'topology', 'IC Topology', 'Degree', 'Neighbor',
+                    'Label Propagation', 'Louvain', 'PageRank', 'DeGroot',
+                    'Pref. Attachment', 'Jaccard', 'Adamic', 'Common'))
+
+                if is_persona:
                     if persona_best is None or score > persona_best[1]:
                         persona_best = (method, score)
-                elif 'Topology' in method or 'topology' in method:
+                elif is_topo:
                     if topo_best is None or score > topo_best[1]:
                         topo_best = (method, score)
-            
+
             if persona_best and topo_best:
                 benchmarks_compared += 1
-                if persona_best[1] > topo_best[1]:
+                pm, tm = persona_best[0], topo_best[0]
+                pv = float(bresults[pm][metric_key])
+                tv = float(bresults[tm][metric_key])
+                persona_win = persona_best[1] > topo_best[1]
+                comparison_rows.append({
+                    'benchmark': bname,
+                    'metric': metric_key,
+                    'higher_is_better': direction == 1,
+                    'persona': {'method': pm, 'value': pv},
+                    'topology': {'method': tm, 'value': tv},
+                    'winner': 'persona' if persona_win else 'topology',
+                })
+                if persona_win:
                     persona_wins += 1
-                    print(f"  {bname}: Persona wins ({persona_best[0]})")
+                    print(f"  {bname}: Persona wins ({pm})")
                 else:
                     topology_wins += 1
-                    print(f"  {bname}: Topology wins ({topo_best[0]})")
-    
-    print(f"\n  OVERALL: Persona {persona_wins}/{benchmarks_compared}, Topology {topology_wins}/{benchmarks_compared}")
+                    print(f"  {bname}: Topology wins ({tm})")
+
+    print(f"\n  OVERALL: Persona {persona_wins}/{benchmarks_compared}, "
+          f"Topology {topology_wins}/{benchmarks_compared}")
     
     return {
         'results': all_results,
@@ -242,6 +352,7 @@ def run_all_benchmarks(
             'topology_wins': topology_wins,
             'benchmarks_compared': benchmarks_compared,
         },
+        'comparison': comparison_rows,
         'timestamp': datetime.now().isoformat(),
     }
 
@@ -259,6 +370,22 @@ def generate_report(results: Dict, output_path: str = 'benchmark_report.md'):
         f.write(f"- **Benchmarks Compared:** {summary.get('benchmarks_compared', 0)}\n")
         f.write(f"- **Persona Model Wins:** {summary.get('persona_wins', 0)}\n")
         f.write(f"- **Topology Model Wins:** {summary.get('topology_wins', 0)}\n\n")
+
+        comp = results.get('comparison') or []
+        if comp:
+            f.write("## Persona vs topology (same metric per task)\n\n")
+            f.write("| Benchmark | Metric | Persona (method, value) | Topology (method, value) | Winner |\n")
+            f.write("|-----------|--------|---------------------------|--------------------------|--------|\n")
+            for row in comp:
+                pm = row['persona']['method']
+                pv = row['persona']['value']
+                tm = row['topology']['method']
+                tv = row['topology']['value']
+                f.write(
+                    f"| {row['benchmark']} | {row['metric']} | {pm} ({pv:.4g}) | "
+                    f"{tm} ({tv:.4g}) | {row['winner']} |\n"
+                )
+            f.write("\n")
         
         # Timings
         f.write("## Execution Times\n\n")

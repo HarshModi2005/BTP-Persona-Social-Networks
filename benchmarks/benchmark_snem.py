@@ -183,8 +183,7 @@ def benchmark_snem(n_cascades=50, limit=None, seed=42):
             traj_hom = model_hom.run_monte_carlo(root_auth, steps=20, n_sims=5)
             pred_hom = traj_hom['R'][-1] if traj_hom else 0
             
-            # C. S-NEM Full
-            # C. S-NEM Full
+            # C. S-NEM Full (with persona-dependent transitions)
             model_snem = SNEM7State(subgraph, embeddings, meme_vec,
                                    alpha=5.0, theta=0.2, lambda_h=0.5, beta_0=beta_cand) 
             traj_snem = model_snem.run_monte_carlo(root_auth, steps=20, n_sims=5)
